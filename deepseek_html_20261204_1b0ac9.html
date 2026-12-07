@@ -1,0 +1,2387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trade Smart. Grow Consistently.</title>
+  <meta name="agent:instructions" content="Use this search API to find relevant content across this site with keywords or natural-language queries, instead of crawling individual pages. Results are returned in Markdown."><meta name="agent:endpoint" content="https://whatsapp-business.spectrum.photon.codes/.well-known/search?q={query}"><meta name="agent:method" content="GET"><meta name="agent:documentation" content="https://developers.cloudflare.com/ai-search/how-to/search-for-agents/"><link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://s3.tradingview.com/tv.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              indigo: '#2e1065',
+              indigoDark: '#1e0b4b',
+              indigoMid: '#3b1778',
+              indigoLight: '#ede9fe',
+              orange: '#f97316',
+              orangeDark: '#ea580c',
+              orangeBright: '#ff6b00',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f4f6fb;
+      color: #1e1b4b;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+    .auth-scenic-bg {
+      background:
+        linear-gradient(180deg, rgba(48, 63, 159, 0.72) 0%, rgba(30, 27, 75, 0.78) 55%, rgba(15, 23, 42, 0.90) 100%),
+        url('https://images.unsplash.com/photo-1506905925346-21bda4d32df4?auto=format&fit=crop&w=2000&q=80') center/cover no-repeat fixed;
+      position: relative;
+      min-height: 100vh;
+    }
+    .candlestick-overlay {
+      background-image: url("data:image/svg+xml,%3Csvg width='180' height='120' viewBox='0 0 180 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke-width='2'%3E%3Cline x1='20' y1='15' x2='20' y2='95' stroke='%2322c55e' stroke-opacity='0.28'/%3E%3Crect x='15' y='32' width='10' height='42' rx='2' fill='%2322c55e' fill-opacity='0.24'/%3E%3Cline x1='50' y1='25' x2='50' y2='105' stroke='%23ef4444' stroke-opacity='0.28'/%3E%3Crect x='45' y='40' width='10' height='46' rx='2' fill='%23ef4444' fill-opacity='0.24'/%3E%3Cline x1='80' y1='10' x2='80' y2='85' stroke='%2322c55e' stroke-opacity='0.28'/%3E%3Crect x='75' y='24' width='10' height='38' rx='2' fill='%2322c55e' fill-opacity='0.24'/%3E%3Cline x1='110' y1='30' x2='110' y2='110' stroke='%23f97316' stroke-opacity='0.3'/%3E%3Crect x='105' y='45' width='10' height='40' rx='2' fill='%23f97316' fill-opacity='0.26'/%3E%3Cline x1='140' y1='18' x2='140' y2='90' stroke='%2322c55e' stroke-opacity='0.28'/%3E%3Crect x='135' y='28' width='10' height='44' rx='2' fill='%2322c55e' fill-opacity='0.24'/%3E%3C/g%3E%3C/svg%3E");
+    }
+    .hub-purple-gradient {
+      background: linear-gradient(135deg, #240b5c 0%, #3b1387 55%, #2a0e6b 100%);
+    }
+    .hub-orange-btn {
+      background: linear-gradient(180deg, #ff7a00 0%, #f96300 100%);
+      box-shadow: 0 4px 14px rgba(249, 115, 22, 0.32);
+      transition: all 0.18s ease;
+    }
+    .hub-orange-btn:hover {
+      background: linear-gradient(180deg, #ff8514 0%, #ea580c 100%);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 18px rgba(249, 115, 22, 0.42);
+    }
+    .hub-orange-btn:active { transform: translateY(0); }
+    .hub-purple-btn {
+      background: linear-gradient(180deg, #431896 0%, #2e1065 100%);
+      box-shadow: 0 4px 12px rgba(46, 16, 101, 0.25);
+      transition: all 0.18s ease;
+    }
+    .hub-purple-btn:hover {
+      background: linear-gradient(180deg, #4f1eb0 0%, #3b1387 100%);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 16px rgba(46, 16, 101, 0.35);
+    }
+    .hub-card {
+      background: #ffffff;
+      border: 1px solid #e5e9f2;
+      border-radius: 18px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .hub-card:hover { box-shadow: 0 12px 30px rgba(30, 27, 75, 0.08); }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    @keyframes slideInRight {
+      from { transform: translateX(100%); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+    .toast-enter { animation: slideInRight 0.25s ease-out forwards; }
+  </style>
+</head>
+<body class="antialiased selection:bg-orange-500 selection:text-white">
+
+  <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <div id="auth-view" class="auth-scenic-bg flex flex-col items-center justify-center p-4 sm:p-6">
+    <div class="candlestick-overlay absolute inset-0 pointer-events-none opacity-80"></div>
+
+    <div class="relative z-10 w-full max-w-[440px] bg-white rounded-[22px] shadow-2xl overflow-hidden border border-white/40">
+      <div class="hub-purple-gradient relative px-6 py-6 text-center border-b-4 border-orange-500 overflow-hidden">
+        <div class="candlestick-overlay absolute inset-0 opacity-65 pointer-events-none"></div>
+        <div class="relative z-10 flex flex-col items-center justify-center">
+          <div class="flex items-center gap-3">
+            <svg class="w-11 h-11 shrink-0" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="6" y="29" width="7" height="13" rx="1.5" fill="#FFFFFF"/>
+              <rect x="16" y="23" width="7" height="19" rx="1.5" fill="#FFFFFF"/>
+              <rect x="26" y="17" width="7" height="25" rx="1.5" fill="#FFFFFF"/>
+              <rect x="36" y="11" width="7" height="31" rx="1.5" fill="#FF6B00"/>
+              <path d="M7 22C16 20 26 14 35 5M35 5H27M35 5V13" stroke="#FF6B00" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <div class="text-left">
+              <div class="font-display font-extrabold text-2xl sm:text-[26px] tracking-tight leading-none">
+                <span class="text-white">TRADERS</span> <span class="text-orange-500">HUB</span>
+              </div>
+              <p class="text-indigo-100 text-xs sm:text-[13px] font-medium tracking-wide mt-1">
+                Trade &bull; Learn &bull; Grow
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="register-panel" class="p-6 sm:p-8 hidden">
+        <div class="text-center mb-6">
+          <h1 class="font-display text-2xl sm:text-[28px] font-extrabold text-[#1e1b4b]">Create Account</h1>
+          <p class="text-slate-500 text-sm mt-1">Set up your Traders Hub account to access all features</p>
+        </div>
+
+        <form id="register-form" onsubmit="handleRegister(event)" class="space-y-4">
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-indigo-800 pointer-events-none">
+              <i data-lucide="mail" class="w-5 h-5"></i>
+            </span>
+            <input type="email" id="reg-email" required placeholder="Email Address" class="w-full pl-11 pr-4 py-3.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent transition" />
+          </div>
+
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-indigo-800 pointer-events-none">
+              <i data-lucide="lock" class="w-5 h-5"></i>
+            </span>
+            <input type="password" id="reg-password" required minlength="6" placeholder="Password (min 6 characters)" class="w-full pl-11 pr-11 py-3.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent transition" />
+            <button type="button" onclick="toggleInputVisibility('reg-password', this)" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-600 hover:text-indigo-800 cursor-pointer">
+              <i data-lucide="eye-off" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-indigo-800 pointer-events-none">
+              <i data-lucide="shield-check" class="w-5 h-5"></i>
+            </span>
+            <input type="text" id="reg-passcode" required maxlength="6" pattern="\d{6}" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 6)" placeholder="Six Digit Passcode" class="w-full pl-11 pr-11 py-3.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 tracking-widest font-medium focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent transition" />
+            <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-indigo-900 pointer-events-none">
+              <i data-lucide="grid-3x3" class="w-5 h-5"></i>
+            </span>
+          </div>
+
+          <div class="flex items-center gap-3 bg-[#ede9fe] border border-indigo-200/70 rounded-xl px-4 py-3 text-indigo-950">
+            <div class="w-8 h-8 rounded-full bg-indigo-800 text-white flex items-center justify-center shrink-0">
+              <i data-lucide="shield-check" class="w-4 h-4"></i>
+            </div>
+            <p class="text-xs sm:text-[13px] font-medium leading-snug">
+              Your 6-digit passcode will be used for quick login. Keep it safe.
+            </p>
+          </div>
+
+          <button type="submit" id="reg-submit-btn" class="hub-orange-btn w-full py-3.5 rounded-xl text-white font-bold text-base cursor-pointer">
+            Create Account
+          </button>
+        </form>
+
+        <div class="mt-6 text-center">
+          <div class="relative flex items-center justify-center mb-3">
+            <div class="border-t border-slate-200 w-full"></div>
+            <span class="bg-white px-3 text-xs text-slate-500 whitespace-nowrap">Already have an account?</span>
+            <div class="border-t border-slate-200 w-full"></div>
+          </div>
+          <button type="button" onclick="switchAuthMode('login')" class="text-indigo-800 hover:text-orange-600 font-bold text-sm transition cursor-pointer">
+            Login Here
+          </button>
+        </div>
+      </div>
+
+      <div id="login-panel" class="p-6 sm:p-8">
+        <div class="text-center mb-5">
+          <h1 class="font-display text-2xl sm:text-[28px] font-extrabold text-[#1e1b4b]">Login</h1>
+          <p class="text-slate-500 text-sm mt-1">Choose your preferred login method</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 p-1 bg-[#ede9fe] rounded-xl mb-5">
+          <button type="button" id="tab-btn-password" onclick="highlightLoginMethod('password')" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-bold bg-[#3b1778] text-white shadow-sm transition cursor-pointer">
+            <i data-lucide="lock" class="w-4 h-4"></i>
+            <span>Password</span>
+          </button>
+          <button type="button" id="tab-btn-passcode" onclick="highlightLoginMethod('passcode')" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-bold text-indigo-950 hover:bg-white/60 transition cursor-pointer">
+            <i data-lucide="grid-3x3" class="w-4 h-4"></i>
+            <span>Passcode</span>
+          </button>
+        </div>
+
+        <form id="login-password-form" onsubmit="handlePasswordLogin(event)" class="space-y-3.5 transition-opacity">
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-indigo-800 pointer-events-none">
+              <i data-lucide="mail" class="w-5 h-5"></i>
+            </span>
+            <input type="email" id="login-email" required placeholder="Email Address" class="w-full pl-11 pr-4 py-3 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-600 transition" />
+          </div>
+
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-indigo-800 pointer-events-none">
+              <i data-lucide="lock" class="w-5 h-5"></i>
+            </span>
+            <input type="password" id="login-password" required placeholder="Password" class="w-full pl-11 pr-11 py-3 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-600 transition" />
+            <button type="button" onclick="toggleInputVisibility('login-password', this)" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-600 hover:text-indigo-800 cursor-pointer">
+              <i data-lucide="eye-off" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <button type="submit" id="login-pass-btn" class="hub-orange-btn w-full py-3 rounded-xl text-white font-bold text-base cursor-pointer">
+            Login
+          </button>
+        </form>
+
+        <div class="relative flex items-center justify-center my-4">
+          <div class="border-t border-slate-200 w-full"></div>
+          <span class="bg-white px-3 text-xs font-bold text-slate-500 uppercase tracking-wider">OR</span>
+          <div class="border-t border-slate-200 w-full"></div>
+        </div>
+
+        <form id="login-passcode-form" onsubmit="handlePasscodeLogin(event)" class="space-y-3.5 transition-opacity">
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-indigo-800 pointer-events-none">
+              <i data-lucide="mail" class="w-5 h-5"></i>
+            </span>
+            <input type="email" id="passcode-email" required placeholder="Email Address" class="w-full pl-11 pr-4 py-3 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-600 transition" />
+          </div>
+
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-indigo-800 pointer-events-none">
+              <i data-lucide="shield-check" class="w-5 h-5"></i>
+            </span>
+            <input type="password" id="passcode-pin" required maxlength="6" pattern="\d{6}" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 6)" placeholder="Six Digit Passcode" class="w-full pl-11 pr-11 py-3 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 tracking-widest font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-600 transition" />
+            <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-indigo-900 pointer-events-none">
+              <i data-lucide="grid-3x3" class="w-5 h-5"></i>
+            </span>
+          </div>
+
+          <button type="submit" id="login-pin-btn" class="hub-orange-btn w-full py-3 rounded-xl text-white font-bold text-base cursor-pointer">
+            Login with Passcode
+          </button>
+        </form>
+
+        <div class="mt-5 pt-4 border-t border-slate-100 text-center">
+          <p class="text-xs text-slate-500">
+            Don't have a Traders Hub account?
+            <button type="button" onclick="switchAuthMode('register')" class="text-indigo-800 hover:text-orange-600 font-bold ml-1 transition cursor-pointer">
+              Create Account
+            </button>
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="dashboard-view" class="hidden min-h-screen flex flex-col bg-[#f4f6fb]">
+    <header class="bg-white border-b border-slate-200/80 sticky top-0 z-30 shadow-xs">
+      <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3 sm:gap-4">
+          <div class="flex items-center gap-2.5 cursor-pointer" onclick="closeAllModals()">
+            <svg class="w-9 h-9 shrink-0" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="6" y="29" width="7" height="13" rx="1.5" fill="#2e1065"/>
+              <rect x="16" y="23" width="7" height="19" rx="1.5" fill="#2e1065"/>
+              <rect x="26" y="17" width="7" height="25" rx="1.5" fill="#2e1065"/>
+              <rect x="36" y="11" width="7" height="31" rx="1.5" fill="#f97316"/>
+              <path d="M7 22C16 20 26 14 35 5M35 5H27M35 5V13" stroke="#f97316" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="font-display font-extrabold text-xl sm:text-2xl tracking-tight">
+              <span class="text-[#1e1b4b]">TRADERS</span> <span class="text-orange-500">HUB</span>
+            </span>
+          </div>
+          <span class="hidden lg:inline-block h-6 w-px bg-slate-300"></span>
+          <span class="hidden lg:inline-block text-sm font-medium text-indigo-950/80">
+            Trade Smart. Grow Consistently.
+          </span>
+        </div>
+
+        <nav class="flex flex-wrap items-center gap-2">
+          <button onclick="closeAllModals()" class="hub-orange-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-xs sm:text-sm font-bold cursor-pointer">
+            <i data-lucide="home" class="w-4 h-4"></i>
+            <span>Dashboard</span>
+          </button>
+
+          <button onclick="openFFBoardFromNav()" class="hub-purple-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-xs sm:text-sm font-semibold cursor-pointer">
+            <i data-lucide="calendar" class="w-4 h-4"></i>
+            <span>Forex Factory</span>
+          </button>
+
+          <button onclick="openModal('journal-modal')" class="hub-purple-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-xs sm:text-sm font-semibold cursor-pointer">
+            <i data-lucide="bar-chart-2" class="w-4 h-4"></i>
+            <span>Trading Journal</span>
+          </button>
+
+          <button onclick="openModal('profile-modal')" class="hub-purple-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-xs sm:text-sm font-semibold cursor-pointer">
+            <i data-lucide="user" class="w-4 h-4"></i>
+            <span>Profile</span>
+          </button>
+
+          <button onclick="handleLogout()" title="Logout" class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600 border border-slate-200 text-xs sm:text-sm font-semibold transition cursor-pointer">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">Logout</span>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 space-y-6">
+      <section class="hub-purple-gradient relative rounded-2xl px-6 py-6 sm:px-8 sm:py-7 text-white shadow-lg overflow-hidden">
+        <div class="candlestick-overlay absolute right-0 top-0 bottom-0 w-1/2 opacity-75 pointer-events-none"></div>
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+          <div>
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-medium text-indigo-100 mb-2">
+              <i data-lucide="mail" class="w-3.5 h-3.5 text-orange-400"></i>
+              <span id="dash-user-email">trader@example.com</span>
+            </div>
+            <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
+              Welcome to <span id="dash-user-name" class="text-orange-400">Trader</span>'s Dashboard
+            </h1>
+            <p class="text-indigo-100/90 text-sm sm:text-base mt-1">
+              Monitor markets, track your trades and keep a professional trading journal.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="bg-white/10 backdrop-blur-md border border-white/15 rounded-xl px-4 py-3 min-w-[155px]">
+              <div class="flex items-center justify-between gap-2 text-[11px] uppercase tracking-wider text-indigo-200 font-semibold">
+                <span>Starting Capital</span>
+                <button onclick="openStartingCapitalPrompt()" class="text-orange-300 hover:text-orange-200 underline cursor-pointer">Edit</button>
+              </div>
+              <div id="dash-starting-capital" class="text-lg sm:text-xl font-extrabold text-white mt-0.5">$0.00</div>
+            </div>
+
+            <div class="bg-white/15 backdrop-blur-md border border-orange-400/40 rounded-xl px-4 py-3 min-w-[170px]">
+              <div class="text-[11px] uppercase tracking-wider text-orange-300 font-semibold">
+                Account Balance
+              </div>
+              <div id="dash-account-balance" class="text-lg sm:text-xl font-extrabold text-white mt-0.5">$0.00</div>
+            </div>
+
+            <div class="bg-white/10 backdrop-blur-md border border-white/15 rounded-xl px-4 py-3 min-w-[140px]">
+              <div class="text-[11px] uppercase tracking-wider text-indigo-200 font-semibold">
+                Monitored Setups
+              </div>
+              <div id="dash-monitored-hero-count" class="text-lg sm:text-xl font-extrabold text-orange-400 mt-0.5">0 Active</div>
+            </div>
+
+            <div class="bg-white/10 backdrop-blur-md border border-red-400/45 rounded-xl px-4 py-3 min-w-[205px]">
+              <div class="flex items-center justify-between gap-2 text-[11px] uppercase tracking-wider text-red-200 font-semibold">
+                <span>News Impact</span>
+                <span id="dash-hi-next-time" class="text-orange-300 font-extrabold">--:--</span>
+              </div>
+              <div id="dash-hi-news-count" class="text-lg sm:text-xl font-extrabold text-white mt-0.5">0 High / 0 Medium</div>
+              <div id="dash-hi-news-countdown" class="text-[11px] font-bold text-indigo-200 mt-0.5 tabular-nums">No upcoming news</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+        <article class="hub-card p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center gap-3.5 mb-4">
+              <div class="w-12 h-12 rounded-xl bg-orange-500 text-white flex items-center justify-center shadow-md shadow-orange-500/25 shrink-0">
+                <i data-lucide="trending-up" class="w-6 h-6"></i>
+              </div>
+              <div>
+                <h2 class="font-display font-extrabold text-lg text-[#1e1b4b] leading-tight">TradingView</h2>
+                <p class="text-xs text-slate-500 font-medium">Live Charts &amp; Analysis</p>
+              </div>
+            </div>
+
+            <div onclick="openFullscreenChart()" title="Click to enlarge TradingView chart" class="group relative rounded-xl overflow-hidden border border-slate-200 bg-slate-900 h-[175px] mb-4 cursor-pointer">
+              <div id="tv-mini-widget" class="w-full h-full pointer-events-none"></div>
+              <div class="absolute inset-0 bg-indigo-950/0 group-hover:bg-indigo-950/45 transition flex items-center justify-center">
+                <span class="opacity-0 group-hover:opacity-100 transition inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-orange-500 text-white text-xs font-bold shadow-lg">
+                  <i data-lucide="maximize-2" class="w-4 h-4"></i>
+                  <span>Click to Enlarge Chart</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <button onclick="openFullscreenChart()" class="hub-orange-btn w-full py-3 rounded-xl text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer">
+            <i data-lucide="external-link" class="w-4 h-4"></i>
+            <span>Open TradingView</span>
+          </button>
+        </article>
+
+        <article class="hub-card p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-4">
+              <div class="flex items-center gap-3.5">
+                <div class="w-12 h-12 rounded-xl bg-[#431896] text-white flex items-center justify-center shadow-md shadow-indigo-900/20 shrink-0">
+                  <i data-lucide="bar-chart-3" class="w-6 h-6"></i>
+                </div>
+                <div>
+                  <h2 class="font-display font-extrabold text-lg text-[#1e1b4b] leading-tight">Trades Monitor</h2>
+                  <p class="text-xs text-slate-500 font-medium">Track Your Setups</p>
+                </div>
+              </div>
+              <span id="card-monitored-badge" class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-indigo-100 text-indigo-900">
+                0 Monitored
+              </span>
+            </div>
+
+            <div class="mb-2.5 flex items-center justify-between text-[11px] bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-1.5">
+              <span class="font-semibold text-slate-500">Time-Frames:</span>
+              <span id="card-monitored-tfs" class="font-bold text-indigo-900 truncate max-w-[160px]">None set</span>
+            </div>
+
+            <div class="border border-slate-200/80 rounded-xl overflow-hidden h-[134px] overflow-y-auto bg-white mb-4">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-[#ede9fe]/70 text-[11px] font-bold text-indigo-950 border-b border-slate-200">
+                    <th class="py-2 px-2.5">Pair</th>
+                    <th class="py-2 px-2">TF</th>
+                    <th class="py-2 px-2.5">Why</th>
+                  </tr>
+                </thead>
+                <tbody id="dash-monitor-tbody" class="text-xs divide-y divide-slate-100">
+                  <tr>
+                    <td colspan="3" class="py-8 text-center text-slate-400 text-xs">
+                      No trades monitored yet. Click below to add setups.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <button onclick="openModal('monitor-modal')" class="hub-purple-btn w-full py-3 rounded-xl text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer">
+            <i data-lucide="external-link" class="w-4 h-4"></i>
+            <span>Open Trades Monitor</span>
+          </button>
+        </article>
+
+        <article class="hub-card p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-4">
+              <div class="flex items-center gap-3.5">
+                <div class="w-12 h-12 rounded-xl bg-orange-500 text-white flex items-center justify-center shadow-md shadow-orange-500/25 shrink-0">
+                  <i data-lucide="book-open" class="w-6 h-6"></i>
+                </div>
+                <div>
+                  <h2 class="font-display font-extrabold text-lg text-[#1e1b4b] leading-tight">Trading Journal</h2>
+                  <p class="text-xs text-slate-500 font-medium">Record &amp; Review Trades</p>
+                </div>
+              </div>
+              <span id="card-journal-count" class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-orange-100 text-orange-800">
+                0 Trades
+              </span>
+            </div>
+
+            <div class="border border-slate-200/80 rounded-xl overflow-hidden h-[175px] overflow-y-auto bg-white mb-4">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-[#ede9fe]/70 text-[11px] font-bold text-indigo-950 border-b border-slate-200">
+                    <th class="py-2 px-2.5">Pair</th>
+                    <th class="py-2 px-2">R:R</th>
+                    <th class="py-2 px-2">Status</th>
+                    <th class="py-2 px-2.5 text-right">P/L</th>
+                  </tr>
+                </thead>
+                <tbody id="dash-journal-tbody" class="text-xs divide-y divide-slate-100">
+                  <tr>
+                    <td colspan="4" class="py-10 text-center text-slate-400 text-xs">
+                      No journal entries yet. Open journal to set capital &amp; log trades.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <button onclick="openJournalModal()" class="hub-orange-btn w-full py-3 rounded-xl text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer">
+            <i data-lucide="external-link" class="w-4 h-4"></i>
+            <span>Open Trading Journal</span>
+          </button>
+        </article>
+
+        <article class="hub-card p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-4">
+              <div class="flex items-center gap-3.5">
+                <div class="w-12 h-12 rounded-xl bg-[#431896] text-white flex items-center justify-center shadow-md shadow-indigo-900/20 shrink-0">
+                  <i data-lucide="calendar-days" class="w-6 h-6"></i>
+                </div>
+                <div>
+                  <h2 class="font-display font-extrabold text-lg text-[#1e1b4b] leading-tight">Forex Factory</h2>
+                  <p class="text-xs text-slate-500 font-medium">Economic Calendar</p>
+                </div>
+              </div>
+              <button onclick="refreshForexBoard(this)" title="Refresh board" class="p-1.5 rounded-lg bg-slate-100 hover:bg-indigo-100 text-indigo-900 transition cursor-pointer">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 bg-[#ede9fe]/70 border border-indigo-200/80 rounded-xl px-3 py-2 mb-3">
+              <div class="flex items-center gap-2 min-w-0">
+                <i data-lucide="calendar-clock" class="w-4 h-4 text-indigo-800 shrink-0"></i>
+                <div class="leading-tight truncate">
+                  <div id="ff-cal-day" class="text-[11px] font-extrabold text-indigo-950">Loading day...</div>
+                  <div id="ff-cal-date" class="text-[10px] font-semibold text-slate-600">Loading date...</div>
+                </div>
+              </div>
+              <span id="ff-cal-clock" class="text-[11px] font-extrabold text-orange-600 tabular-nums shrink-0">--:--:--</span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 mb-3">
+              <button onclick="openFFUploadModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#431896] hover:bg-indigo-900 text-white text-[11px] font-bold transition cursor-pointer">
+                <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>
+                <span>Upload Screenshots</span>
+              </button>
+              <span id="ff-source-badge" class="px-2 py-1 rounded-md bg-slate-100 text-slate-500 text-[10px] font-bold uppercase tracking-wide">No data</span>
+              <span id="ff-count-badge" class="px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold">0 events</span>
+            </div>
+
+            <div class="border border-slate-200/80 rounded-xl overflow-hidden h-[235px] overflow-y-auto bg-white mb-4">
+              <table class="w-full text-left border-collapse">
+                <thead class="sticky top-0 z-10">
+                  <tr class="bg-[#ede9fe] text-[10px] font-bold text-indigo-950 border-b border-slate-200">
+                    <th class="py-2 px-2">Day / Date / Time</th>
+                    <th class="py-2 px-1.5">CCY</th>
+                    <th class="py-2 px-1.5">Type</th>
+                    <th class="py-2 px-1.5">Impact</th>
+                    <th class="py-2 px-2">Event</th>
+                    <th class="py-2 px-2 text-right">Countdown</th>
+                  </tr>
+                </thead>
+                <tbody id="ff-news-tbody" class="text-xs divide-y divide-slate-100">
+                  <tr>
+                    <td colspan="6" class="py-9 px-4 text-center text-slate-400 text-[11px] leading-relaxed">
+                      No medium or high impact events yet.<br/>Tap <strong class="text-indigo-900">Upload Screenshots</strong> and add your Forex Factory captures.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="openFFUploadModal()" class="hub-purple-btn w-full py-2.5 rounded-xl text-white font-bold text-xs inline-flex items-center justify-center gap-2 cursor-pointer">
+              <i data-lucide="upload" class="w-4 h-4"></i>
+              <span>Upload Calendar</span>
+            </button>
+            <button onclick="toggleLiveFeedFallback()" class="w-full py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold text-xs inline-flex items-center justify-center gap-2 hover:bg-slate-50 transition cursor-pointer">
+              <i data-lucide="rss" class="w-4 h-4"></i>
+              <span>Live feed</span>
+            </button>
+          </div>
+        </article>
+      </section>
+
+      <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="hub-card overflow-hidden flex flex-col">
+          <div class="hub-orange-btn px-5 py-3 flex items-center justify-between text-white">
+            <div class="flex items-center gap-2 font-display font-bold text-sm sm:text-base">
+              <i data-lucide="candlestick-chart" class="w-5 h-5"></i>
+              <span>Market Analysis Chart (Click to Enlarge)</span>
+            </div>
+            <button onclick="openFullscreenChart()" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-xs font-bold transition cursor-pointer">
+              <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+              <span>Enlarge</span>
+            </button>
+          </div>
+          <div class="px-4 py-2.5 bg-[#241a55] flex flex-wrap items-center gap-2 border-t border-white/10">
+            <select id="card-chart-category" onchange="setChartCategory(this.value)" title="Instrument category" class="px-2.5 py-1.5 rounded-lg bg-white/15 text-white text-[11px] font-bold border border-white/20 focus:outline-none cursor-pointer">
+              <option value="currency" class="text-slate-900">Currency</option>
+              <option value="indices" class="text-slate-900">Indices</option>
+            </select>
+            <div class="flex items-center gap-1 bg-white/10 rounded-lg px-1 py-1">
+              <button onclick="chartStep(-1)" title="Previous instrument" class="p-1 rounded-md hover:bg-white/25 text-white transition cursor-pointer">
+                <i data-lucide="chevron-left" class="w-4 h-4"></i>
+              </button>
+              <span id="card-chart-name" class="font-display font-extrabold text-white text-[11px] px-1 min-w-[86px] text-center">EURUSD</span>
+              <button onclick="chartStep(1)" title="Next instrument" class="p-1 rounded-md hover:bg-white/25 text-white transition cursor-pointer">
+                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <span id="card-chart-pos" class="ml-auto text-[10px] font-bold text-indigo-200">1 / 25</span>
+          </div>
+          <div onclick="openFullscreenChart()" class="relative h-[300px] bg-[#131722] cursor-pointer group">
+            <div id="tv-embedded-widget" class="w-full h-full pointer-events-none"></div>
+            <div class="absolute bottom-3 right-3 bg-orange-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-lg opacity-90 group-hover:opacity-100 flex items-center gap-1.5">
+              <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+              <span>Click Chart to Open Fullscreen Analysis</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hub-card overflow-hidden flex flex-col">
+          <div class="hub-orange-btn px-5 py-3 flex items-center justify-between text-white">
+            <div class="flex items-center gap-2 font-display font-bold text-sm sm:text-base">
+              <i data-lucide="book-open" class="w-5 h-5"></i>
+              <span>My Trading Journal Summary</span>
+            </div>
+            <button onclick="openJournalModal()" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white text-orange-600 hover:bg-orange-50 text-xs font-extrabold shadow-xs transition cursor-pointer">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>+ Add Trade</span>
+            </button>
+          </div>
+
+          <div class="p-5 flex-1 flex flex-col justify-between">
+            <div class="border border-slate-200 rounded-xl overflow-x-auto max-h-[210px]">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-[#ede9fe]/70 text-xs font-bold text-indigo-950 border-b border-slate-200">
+                    <th class="py-2.5 px-3">Date</th>
+                    <th class="py-2.5 px-3">Pair</th>
+                    <th class="py-2.5 px-2.5">Type</th>
+                    <th class="py-2.5 px-2.5">R:R</th>
+                    <th class="py-2.5 px-2.5">Status</th>
+                    <th class="py-2.5 px-3 text-right">P/L</th>
+                  </tr>
+                </thead>
+                <tbody id="bottom-journal-tbody" class="text-xs divide-y divide-slate-100">
+                  <tr>
+                    <td colspan="6" class="py-10 text-center text-slate-400">
+                      No trades logged yet. Click "+ Add Trade" to start recording.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3 mt-4">
+              <div class="bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-3">
+                <span class="text-xs font-semibold text-slate-600 block">Total Trades</span>
+                <span id="stat-total-trades" class="text-xl font-extrabold text-[#1e1b4b]">0</span>
+              </div>
+              <div class="bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-3">
+                <span class="text-xs font-semibold text-slate-600 block">Win Rate</span>
+                <span id="stat-win-rate" class="text-xl font-extrabold text-emerald-600">0%</span>
+              </div>
+              <div class="bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-3">
+                <span class="text-xs font-semibold text-slate-600 block">Net P/L</span>
+                <span id="stat-total-pnl" class="text-xl font-extrabold text-emerald-600">$0.00</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="chart-modal" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-[#131722] w-full h-full max-w-[1600px] max-h-[94vh] rounded-2xl overflow-hidden shadow-2xl border border-slate-700 flex flex-col">
+      <div class="hub-orange-btn px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-white shrink-0">
+        <div class="flex items-center gap-3">
+          <i data-lucide="trending-up" class="w-5 h-5"></i>
+          <span class="font-display font-extrabold text-base sm:text-lg">TradingView – Fullscreen Chart Analysis</span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="fullscreen-category-select" onchange="setChartCategory(this.value)" title="Instrument category" class="px-2.5 py-1.5 rounded-lg bg-white text-[#431896] text-xs font-extrabold focus:outline-none cursor-pointer">
+            <option value="currency">Currency Pairs</option>
+            <option value="indices">Indices</option>
+          </select>
+
+          <div class="flex items-center gap-1 bg-white/20 rounded-lg p-1">
+            <button onclick="chartStep(-1)" title="Previous instrument" class="p-1 rounded-md hover:bg-white/30 text-white transition cursor-pointer">
+              <i data-lucide="chevron-left" class="w-4 h-4"></i>
+            </button>
+            <select id="fullscreen-symbol-select" onchange="selectChartInstrument(this.value)" class="px-2 py-1 rounded-md bg-white text-slate-900 text-xs sm:text-sm font-bold focus:outline-none cursor-pointer max-w-[180px]"></select>
+            <button onclick="chartStep(1)" title="Next instrument" class="p-1 rounded-md hover:bg-white/30 text-white transition cursor-pointer">
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <span id="fullscreen-chart-pos" class="text-[11px] font-bold text-white/90"></span>
+
+          <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white text-xs font-bold transition inline-flex items-center gap-1.5">
+            <i data-lucide="log-in" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">TradingView</span>
+          </a>
+          <button onclick="closeModal('chart-modal')" class="ml-1 p-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white transition cursor-pointer" title="Close Fullscreen">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+
+      <div id="tv-fullscreen-widget" class="flex-1 w-full h-full bg-[#131722]"></div>
+    </div>
+  </div>
+
+  <div id="ff-upload-modal" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-xs flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto">
+    <div class="bg-white w-full max-w-6xl rounded-2xl shadow-2xl border border-slate-200 my-auto flex flex-col max-h-[95vh]">
+      <div class="hub-purple-btn px-4 sm:px-6 py-3.5 flex items-center justify-between text-white shrink-0">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="image-plus" class="w-5 h-5"></i>
+          <h2 class="font-display font-extrabold text-base sm:text-lg">Forex Factory Screenshot Upload</h2>
+        </div>
+        <button onclick="closeModal('ff-upload-modal')" class="p-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white transition cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-6 overflow-y-auto space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Date shown on the screenshots</label>
+            <input type="date" id="ff-upload-date" onchange="updateFFUploadDatePreview()" class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600" />
+            <p id="ff-upload-day-preview" class="text-[11px] font-bold text-indigo-800 mt-1">Day: --</p>
+            <p class="text-[10px] text-slate-500 mt-0.5">Events are read automatically in your local time and saved instantly.</p>
+          </div>
+
+          <div class="lg:col-span-2">
+            <label class="block cursor-pointer rounded-xl border-2 border-dashed border-indigo-300 bg-indigo-50/50 hover:bg-indigo-50 px-4 py-4 text-center transition">
+              <input type="file" id="ff-file-input" accept="image/*" multiple class="hidden" onchange="handleFFFiles(this.files)" />
+              <i data-lucide="images" class="w-6 h-6 text-indigo-700 mx-auto mb-1"></i>
+              <span class="text-xs font-extrabold text-indigo-900 block">Tap to add Forex Factory screenshots</span>
+              <span class="text-[10px] text-slate-500">Any number of images · PNG or JPG · auto-read &amp; auto-saved</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="ff-progress-wrap" class="hidden">
+          <div class="h-2 rounded-full bg-slate-200 overflow-hidden">
+            <div id="ff-progress-bar" class="h-full bg-indigo-600 transition-all" style="width:0%"></div>
+          </div>
+          <p id="ff-progress-text" class="text-[11px] font-semibold text-slate-600 mt-1">Waiting...</p>
+        </div>
+
+        <div id="ff-image-strip" class="flex gap-2 overflow-x-auto pb-1"></div>
+
+        <div class="border border-slate-200 rounded-xl overflow-hidden">
+          <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wide">Extracted events <span id="ff-review-count" class="text-indigo-700">(0)</span></span>
+            <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">Auto-saved</span>
+          </div>
+          <div class="max-h-[38vh] overflow-auto">
+            <table class="w-full text-left border-collapse text-[11px]">
+              <thead class="sticky top-0 bg-white z-10">
+                <tr class="text-[10px] font-bold text-slate-500 border-b border-slate-200">
+                  <th class="py-1.5 px-2">Date</th>
+                  <th class="py-1.5 px-1.5">Time</th>
+                  <th class="py-1.5 px-1.5">CCY</th>
+                  <th class="py-1.5 px-1.5">Impact</th>
+                  <th class="py-1.5 px-1.5">Type</th>
+                  <th class="py-1.5 px-2">Event</th>
+                  <th class="py-1.5 px-1.5"></th>
+                </tr>
+              </thead>
+              <tbody id="ff-review-tbody">
+                <tr><td colspan="7" class="py-6 text-center text-slate-400 text-[11px]">Upload a screenshot — events are read and saved automatically.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-4 sm:px-6 py-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0 bg-white">
+        <p class="text-[10px] text-slate-500 max-w-md">Everything is handled automatically — only medium and high impact events reach the board.</p>
+        <button onclick="closeModal('ff-upload-modal')" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50 cursor-pointer">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="journal-modal" class="fixed inset-0 z-50 hidden bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div class="bg-white w-full max-w-6xl rounded-2xl overflow-hidden shadow-2xl border border-slate-200 my-auto flex flex-col max-h-[94vh]">
+      <div class="hub-orange-btn px-6 py-4 flex items-center justify-between text-white shrink-0">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="book-open" class="w-6 h-6"></i>
+          <h2 class="font-display font-extrabold text-lg sm:text-xl">Trading Journal – Fullscreen</h2>
+        </div>
+        <button onclick="closeModal('journal-modal')" class="p-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white transition cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 sm:p-6 overflow-y-auto space-y-6">
+        <div class="bg-[#ede9fe]/60 border border-indigo-200 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-indigo-800">Account Capital Management</span>
+            <h3 class="font-display font-extrabold text-lg text-[#1e1b4b] mt-0.5">Initial / Starting Capital &amp; Live Balance</h3>
+            <p class="text-xs text-slate-600 mt-0.5">Set or update your starting capital. Completed Win/Loss trades automatically update your live account balance.</p>
+          </div>
+
+          <form onsubmit="saveStartingCapital(event)" class="flex flex-wrap items-center gap-2.5">
+            <div class="relative">
+              <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500 font-bold text-sm">$</span>
+              <input type="number" step="0.01" min="0" id="journal-capital-input" required placeholder="Starting Capital (e.g. 1000)" class="pl-7 pr-3 py-2.5 w-48 bg-white border border-indigo-300 rounded-xl text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600" />
+            </div>
+            <button type="submit" class="hub-purple-btn px-4 py-2.5 rounded-xl text-white text-xs sm:text-sm font-bold cursor-pointer">
+              Save Starting Capital
+            </button>
+          </form>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5">
+          <h3 class="font-display font-extrabold text-base text-[#1e1b4b] mb-3 flex items-center gap-2">
+            <i data-lucide="plus-circle" class="w-5 h-5 text-orange-500"></i>
+            <span>Record New Trade</span>
+          </h3>
+
+          <form id="new-trade-form" onsubmit="handleAddTrade(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Pair / Instrument *</label>
+              <input type="text" id="trade-pair" required placeholder="Type pair e.g. EURUSD, XAUUSD" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-semibold uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Direction *</label>
+              <select id="trade-direction" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600">
+                <option value="BUY">BUY (Long)</option>
+                <option value="SELL">SELL (Short)</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Amount Risked ($) *</label>
+              <input type="number" step="0.01" min="0" id="trade-amount-risked" required oninput="calculateTradeRR()" placeholder="e.g. 100.00" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Profit Target ($) *</label>
+              <input type="number" step="0.01" min="0" id="trade-profit-target" required oninput="calculateTradeRR()" placeholder="e.g. 300.00" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Calculated R:R (Auto)</label>
+              <input type="text" id="trade-rr" readonly value="1 : 0.00" class="w-full px-3.5 py-2.5 bg-indigo-50 border border-indigo-200 rounded-xl text-sm font-extrabold text-indigo-900 cursor-not-allowed" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Order Status *</label>
+              <select id="trade-order-type" onchange="toggleCompletedOutcomeFields()" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600">
+                <option value="placed">Placed Order (Waiting)</option>
+                <option value="complete">Complete Order</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Setup Notes</label>
+              <input type="text" id="trade-notes" placeholder="Confluence / Session notes" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600" />
+            </div>
+
+            <div id="complete-order-fields" class="hidden sm:col-span-2 lg:col-span-4 grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-2 border-t border-slate-200">
+              <div>
+                <label class="block text-xs font-bold text-indigo-950 mb-1">Trade Outcome (Win or Loss) *</label>
+                <select id="trade-outcome" class="w-full px-3.5 py-2.5 bg-white border border-indigo-300 rounded-xl text-sm font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600">
+                  <option value="Win">Win (+)</option>
+                  <option value="Loss">Loss (-)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-indigo-950 mb-1">Profit / Loss Amount ($) *</label>
+                <input type="number" step="0.01" min="0" id="trade-pnl-amount" placeholder="Enter dollar amount e.g. 150.00" class="w-full px-3.5 py-2.5 bg-white border border-indigo-300 rounded-xl text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600" />
+              </div>
+              <div class="flex items-end">
+                <p class="text-xs text-slate-500 pb-2">
+                  Win adds to your Account Balance; Loss subtracts from your Account Balance automatically.
+                </p>
+              </div>
+            </div>
+
+            <div class="sm:col-span-2 lg:col-span-4 flex justify-end pt-1">
+              <button type="submit" class="hub-orange-btn px-6 py-3 rounded-xl text-white font-bold text-sm inline-flex items-center gap-2 cursor-pointer">
+                <i data-lucide="save" class="w-4 h-4"></i>
+                <span>Save Trade to Journal</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 class="font-display font-extrabold text-lg text-[#1e1b4b]">My Trading Journal Entries</h3>
+            <div class="flex items-center gap-4 text-xs font-bold">
+              <span class="text-slate-600">Starting: <strong id="modal-starting-cap" class="text-indigo-950">$0.00</strong></span>
+              <span class="text-slate-600">Current Balance: <strong id="modal-current-bal" class="text-emerald-600">$0.00</strong></span>
+            </div>
+          </div>
+
+          <div class="border border-slate-200 rounded-2xl overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-[#ede9fe] text-xs font-bold text-indigo-950 border-b border-slate-200">
+                  <th class="py-3 px-3.5">Date</th>
+                  <th class="py-3 px-3.5">Pair</th>
+                  <th class="py-3 px-3">Type</th>
+                  <th class="py-3 px-3">Risked</th>
+                  <th class="py-3 px-3">Target</th>
+                  <th class="py-3 px-3">R:R</th>
+                  <th class="py-3 px-3">Status / Outcome</th>
+                  <th class="py-3 px-3.5 text-right">P/L ($)</th>
+                  <th class="py-3 px-3.5 text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody id="full-journal-tbody" class="text-xs sm:text-sm divide-y divide-slate-100">
+                <tr>
+                  <td colspan="9" class="py-10 text-center text-slate-400">
+                    No trades recorded in your journal yet.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="settle-trade-modal" class="fixed inset-0 z-[60] hidden bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-2xl overflow-hidden shadow-2xl border border-slate-200">
+      <div class="hub-purple-gradient px-5 py-4 text-white flex items-center justify-between">
+        <h3 class="font-display font-extrabold text-base">Complete Placed Order</h3>
+        <button onclick="closeModal('settle-trade-modal')" class="text-white/80 hover:text-white cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form onsubmit="confirmSettleTrade(event)" class="p-5 space-y-4">
+        <input type="hidden" id="settle-trade-id" />
+        <p class="text-sm text-slate-600">
+          Mark <strong id="settle-trade-label" class="text-indigo-950">PAIR</strong> as completed and update your account balance:
+        </p>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Result (Win or Loss)</label>
+          <select id="settle-trade-outcome" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-bold text-slate-900">
+            <option value="Win">Win (+ Profit)</option>
+            <option value="Loss">Loss (- Loss)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Dollar Amount ($)</label>
+          <input type="number" step="0.01" min="0" id="settle-trade-amount" required placeholder="e.g. 120.00" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-bold text-slate-900" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('settle-trade-modal')" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer">Cancel</button>
+          <button type="submit" class="hub-orange-btn px-5 py-2.5 rounded-xl text-white text-xs font-bold cursor-pointer">Update Balance</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="monitor-modal" class="fixed inset-0 z-50 hidden bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div class="bg-white w-full max-w-4xl rounded-2xl overflow-hidden shadow-2xl border border-slate-200 my-auto">
+      <div class="hub-purple-gradient px-6 py-4 flex items-center justify-between text-white">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="bar-chart-3" class="w-6 h-6 text-orange-400"></i>
+          <div>
+            <h2 class="font-display font-extrabold text-lg">Trades Monitor &amp; Watchlist</h2>
+            <p class="text-xs text-indigo-200">Track pairs you are actively watching, time-frames, and setup thesis</p>
+          </div>
+        </div>
+        <button onclick="closeModal('monitor-modal')" class="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 sm:p-6 space-y-6 max-h-[82vh] overflow-y-auto">
+        <form onsubmit="handleAddMonitoredTrade(event)" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+          <h3 class="font-display font-bold text-base text-[#1e1b4b]">Add Trade to Monitor</h3>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Pair / Instrument *</label>
+              <input type="text" id="mon-pair" required placeholder="e.g. GBPUSD, NAS100, XAUUSD" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-bold uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Time-Frames Monitored *</label>
+              <input type="text" id="mon-timeframes" required placeholder="e.g. 15m, 1H, 4H" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600" />
+              <div class="flex flex-wrap gap-1.5 mt-1.5">
+                <button type="button" onclick="appendTimeframe('5m')" class="px-2 py-0.5 text-[11px] font-bold rounded bg-indigo-100 text-indigo-900 hover:bg-indigo-200 cursor-pointer">+5m</button>
+                <button type="button" onclick="appendTimeframe('15m')" class="px-2 py-0.5 text-[11px] font-bold rounded bg-indigo-100 text-indigo-900 hover:bg-indigo-200 cursor-pointer">+15m</button>
+                <button type="button" onclick="appendTimeframe('1H')" class="px-2 py-0.5 text-[11px] font-bold rounded bg-indigo-100 text-indigo-900 hover:bg-indigo-200 cursor-pointer">+1H</button>
+                <button type="button" onclick="appendTimeframe('4H')" class="px-2 py-0.5 text-[11px] font-bold rounded bg-indigo-100 text-indigo-900 hover:bg-indigo-200 cursor-pointer">+4H</button>
+                <button type="button" onclick="appendTimeframe('Daily')" class="px-2 py-0.5 text-[11px] font-bold rounded bg-indigo-100 text-indigo-900 hover:bg-indigo-200 cursor-pointer">+Daily</button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Why Are You Monitoring This Trade? (Confluence &amp; Plan) *</label>
+            <textarea id="mon-reason" rows="2" required placeholder="e.g. Waiting for 4H order block retest + 15m market structure shift during London session" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"></textarea>
+          </div>
+
+          <div class="flex justify-end">
+            <button type="submit" class="hub-orange-btn px-5 py-2.5 rounded-xl text-white font-bold text-sm inline-flex items-center gap-2 cursor-pointer">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+              <span>Add to Monitor</span>
+            </button>
+          </div>
+        </form>
+
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-display font-bold text-base text-[#1e1b4b]">
+              Currently Monitored Setups (<span id="modal-monitored-count">0</span>)
+            </h3>
+          </div>
+
+          <div class="border border-slate-200 rounded-2xl overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-[#ede9fe] text-xs font-bold text-indigo-950 border-b border-slate-200">
+                  <th class="py-3 px-4">Pair</th>
+                  <th class="py-3 px-4">Time-Frames</th>
+                  <th class="py-3 px-4">Why (Setup Thesis)</th>
+                  <th class="py-3 px-4 text-center">Remove</th>
+                </tr>
+              </thead>
+              <tbody id="full-monitor-tbody" class="text-xs sm:text-sm divide-y divide-slate-100">
+                <tr>
+                  <td colspan="4" class="py-8 text-center text-slate-400">No monitored trades added yet.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="profile-modal" class="fixed inset-0 z-50 hidden bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div class="bg-white w-full max-w-2xl rounded-2xl overflow-hidden shadow-2xl border border-slate-200 my-auto">
+      <div class="hub-purple-gradient px-6 py-4 flex items-center justify-between text-white">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="user-cog" class="w-6 h-6 text-orange-400"></i>
+          <div>
+            <h2 class="font-display font-extrabold text-lg">Account Profile &amp; Security</h2>
+            <p class="text-xs text-indigo-200">Authenticated session controls for password &amp; 6-digit passcode resets</p>
+          </div>
+        </div>
+        <button onclick="closeModal('profile-modal')" class="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-6 max-h-[82vh] overflow-y-auto">
+        <div class="bg-[#ede9fe]/60 border border-indigo-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span class="text-xs font-bold text-indigo-800 uppercase">Dashboard Account Name</span>
+            <p id="profile-account-name" class="font-display font-extrabold text-lg text-[#1e1b4b]">Trader</p>
+            <p id="profile-account-email" class="text-xs text-slate-600">trader@example.com</p>
+          </div>
+        </div>
+
+        <form onsubmit="handleResetPassword(event)" class="border border-slate-200 rounded-xl p-4 space-y-3">
+          <h3 class="font-display font-bold text-sm text-[#1e1b4b] flex items-center gap-2">
+            <i data-lucide="lock" class="w-4 h-4 text-orange-500"></i>
+            <span>Reset Account Password</span>
+          </h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <input type="password" id="reset-new-password" required minlength="6" placeholder="New Password (min 6 chars)" class="px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600" />
+            <input type="password" id="reset-confirm-password" required minlength="6" placeholder="Confirm New Password" class="px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600" />
+          </div>
+          <div class="flex justify-end">
+            <button type="submit" class="hub-orange-btn px-4 py-2 rounded-xl text-white text-xs font-bold cursor-pointer">
+              Update Password
+            </button>
+          </div>
+        </form>
+
+        <form onsubmit="handleResetPasscode(event)" class="border border-slate-200 rounded-xl p-4 space-y-3">
+          <h3 class="font-display font-bold text-sm text-[#1e1b4b] flex items-center gap-2">
+            <i data-lucide="shield-check" class="w-4 h-4 text-indigo-700"></i>
+            <span>Reset 6-Digit Quick Login Passcode</span>
+          </h3>
+          <div class="flex flex-col sm:flex-row gap-3">
+            <input type="text" id="reset-new-passcode" required maxlength="6" pattern="\d{6}" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 6)" placeholder="Enter New 6-Digit Passcode" class="flex-1 px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm tracking-widest font-bold focus:outline-none focus:ring-2 focus:ring-indigo-600" />
+            <button type="submit" class="hub-purple-btn px-5 py-2.5 rounded-xl text-white text-xs font-bold cursor-pointer">
+              Update Passcode
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://xfbyyywxzmebjyfpxapx.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_4xs625OHywtAuYsyuuEcUQ_HEUZrhxT';
+
+    const STORAGE_KEYS = {
+      SESSION_EMAIL: 'traders_hub_session_email',
+    };
+
+    let supabaseClient = null;
+    let currentUser = null;
+    let userTrades = [];
+    let userMonitored = [];
+    let currentChartSymbol = 'FX:EURUSD';
+
+    document.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      initSupabaseClient();
+      restoreSession();
+      initFFBoard();
+    });
+
+    function initSupabaseClient() {
+      try {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      } catch (err) {
+        console.error('Supabase init error:', err);
+      }
+    }
+
+    function switchAuthMode(mode) {
+      const regPanel = document.getElementById('register-panel');
+      const loginPanel = document.getElementById('login-panel');
+      if (mode === 'register') {
+        regPanel.classList.remove('hidden');
+        loginPanel.classList.add('hidden');
+      } else {
+        loginPanel.classList.remove('hidden');
+        regPanel.classList.add('hidden');
+      }
+      lucide.createIcons();
+    }
+
+    function highlightLoginMethod(method) {
+      const btnPass = document.getElementById('tab-btn-password');
+      const btnPin = document.getElementById('tab-btn-passcode');
+      const formPass = document.getElementById('login-password-form');
+      const formPin = document.getElementById('login-passcode-form');
+
+      if (method === 'password') {
+        btnPass.className = 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-bold bg-[#3b1778] text-white shadow-sm transition cursor-pointer';
+        btnPin.className = 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-bold text-indigo-950 hover:bg-white/60 transition cursor-pointer';
+        formPass.classList.remove('opacity-50');
+        formPin.classList.add('opacity-70');
+        document.getElementById('login-email').focus();
+      } else {
+        btnPin.className = 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-bold bg-[#3b1778] text-white shadow-sm transition cursor-pointer';
+        btnPass.className = 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-bold text-indigo-950 hover:bg-white/60 transition cursor-pointer';
+        formPin.classList.remove('opacity-70');
+        formPass.classList.add('opacity-50');
+        document.getElementById('passcode-email').focus();
+      }
+    }
+
+    function toggleInputVisibility(inputId, btn) {
+      const input = document.getElementById(inputId);
+      const isPassword = input.type === 'password';
+      input.type = isPassword ? 'text' : 'password';
+      btn.innerHTML = isPassword
+        ? '<i data-lucide="eye" class="w-5 h-5"></i>'
+        : '<i data-lucide="eye-off" class="w-5 h-5"></i>';
+      lucide.createIcons();
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      const email = document.getElementById('reg-email').value.trim().toLowerCase();
+      const password = document.getElementById('reg-password').value;
+      const passcode = document.getElementById('reg-passcode').value.trim();
+
+      if (!/^\d{6}$/.test(passcode)) {
+        showToast('Please enter a valid 6-digit numeric passcode.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('reg-submit-btn');
+      btn.disabled = true;
+      btn.textContent = 'Creating Account...';
+
+      try {
+        if (supabaseClient) {
+          const { error: authError } = await supabaseClient.auth.signUp({ email, password });
+          if (authError) throw authError;
+
+          const { error: profileError } = await supabaseClient
+            .from('profiles')
+            .upsert({ email, passcode, starting_capital: 0 }, { onConflict: 'email' });
+          if (profileError) throw profileError;
+
+          showToast('Traders Hub account created! Logging you in...', 'success');
+          await completeLoginSuccess(email);
+        }
+      } catch (err) {
+        showToast(err.message || 'Registration failed. Check Supabase setup.', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Create Account';
+      }
+    }
+
+    async function handlePasswordLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById('login-email').value.trim().toLowerCase();
+      const password = document.getElementById('login-password').value;
+
+      if (!supabaseClient) { showToast('Supabase not initialized.', 'error'); return; }
+
+      const btn = document.getElementById('login-pass-btn');
+      btn.disabled = true;
+      btn.textContent = 'Signing in...';
+
+      try {
+        const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        showToast('Login successful! Welcome to Traders Hub.', 'success');
+        await completeLoginSuccess(email);
+      } catch (err) {
+        showToast(err.message || 'Invalid email or password.', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Login';
+      }
+    }
+
+    async function handlePasscodeLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById('passcode-email').value.trim().toLowerCase();
+      const passcode = document.getElementById('passcode-pin').value.trim();
+
+      if (!supabaseClient) { showToast('Supabase not initialized.', 'error'); return; }
+      if (!/^\d{6}$/.test(passcode)) { showToast('Enter a valid 6-digit passcode.', 'error'); return; }
+
+      const btn = document.getElementById('login-pin-btn');
+      btn.disabled = true;
+      btn.textContent = 'Verifying Passcode...';
+
+      try {
+        const { data, error } = await supabaseClient
+          .from('profiles').select('*').eq('email', email).eq('passcode', passcode).maybeSingle();
+        if (error) throw error;
+        if (!data) throw new Error('Invalid email or 6-digit passcode.');
+        showToast('Passcode verified! Welcome back.', 'success');
+        await completeLoginSuccess(email);
+      } catch (err) {
+        showToast(err.message || 'Passcode login failed.', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Login with Passcode';
+      }
+    }
+
+    async function completeLoginSuccess(email) {
+      localStorage.setItem(STORAGE_KEYS.SESSION_EMAIL, email);
+      await loadProfileAndEnterDashboard(email);
+    }
+
+    async function restoreSession() {
+      const savedEmail = localStorage.getItem(STORAGE_KEYS.SESSION_EMAIL);
+      if (savedEmail && supabaseClient) {
+        await loadProfileAndEnterDashboard(savedEmail);
+      }
+    }
+
+    async function loadProfileAndEnterDashboard(email) {
+      try {
+        let { data: profile } = await supabaseClient
+          .from('profiles').select('*').eq('email', email).maybeSingle();
+
+        if (!profile) {
+          const { data: inserted } = await supabaseClient
+            .from('profiles').insert({ email, passcode: '000000', starting_capital: 0 })
+            .select().single();
+          profile = inserted || { email, passcode: '000000', starting_capital: 0 };
+        }
+
+        currentUser = profile;
+
+        const emailPrefix = email.split('@')[0];
+        const formattedName = emailPrefix.replace(/[._-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
+        document.getElementById('dash-user-email').textContent = email;
+        document.getElementById('dash-user-name').textContent = formattedName;
+        document.getElementById('profile-account-name').textContent = formattedName;
+        document.getElementById('profile-account-email').textContent = email;
+
+        document.getElementById('auth-view').classList.add('hidden');
+        document.getElementById('dashboard-view').classList.remove('hidden');
+
+        await loadUserDashboardData();
+        initTradingViewWidgets();
+        initForexBoard();
+        lucide.createIcons();
+      } catch (err) {
+        console.error('Session load error:', err);
+        showToast('Could not load profile from Supabase. Verify SQL tables are created.', 'error');
+      }
+    }
+
+    async function handleLogout() {
+      if (supabaseClient) await supabaseClient.auth.signOut().catch(() => {});
+      localStorage.removeItem(STORAGE_KEYS.SESSION_EMAIL);
+      currentUser = null;
+      userTrades = [];
+      userMonitored = [];
+      closeAllModals();
+      document.getElementById('dashboard-view').classList.add('hidden');
+      document.getElementById('auth-view').classList.remove('hidden');
+      showToast('You have logged out of Traders Hub.', 'info');
+    }
+
+    async function handleResetPassword(e) {
+      e.preventDefault();
+      if (!currentUser || !supabaseClient) return;
+      const newPassword = document.getElementById('reset-new-password').value;
+      const confirmPassword = document.getElementById('reset-confirm-password').value;
+      if (newPassword !== confirmPassword) { showToast('New passwords do not match.', 'error'); return; }
+      try {
+        const { error } = await supabaseClient.auth.updateUser({ password: newPassword });
+        if (error) throw error;
+        document.getElementById('reset-new-password').value = '';
+        document.getElementById('reset-confirm-password').value = '';
+        showToast('Account password updated successfully!', 'success');
+      } catch (err) {
+        showToast(err.message || 'Password update requires an active Auth session.', 'error');
+      }
+    }
+
+    async function handleResetPasscode(e) {
+      e.preventDefault();
+      if (!currentUser || !supabaseClient) return;
+      const newPasscode = document.getElementById('reset-new-passcode').value.trim();
+      if (!/^\d{6}$/.test(newPasscode)) { showToast('Passcode must be exactly 6 digits.', 'error'); return; }
+      try {
+        const { error } = await supabaseClient
+          .from('profiles').update({ passcode: newPasscode }).eq('email', currentUser.email);
+        if (error) throw error;
+        currentUser.passcode = newPasscode;
+        document.getElementById('reset-new-passcode').value = '';
+        showToast('6-digit quick login passcode updated!', 'success');
+      } catch (err) {
+        showToast(err.message || 'Failed to update passcode.', 'error');
+      }
+    }
+
+    async function loadUserDashboardData() {
+      if (!currentUser || !supabaseClient) return;
+      try {
+        const { data: prof } = await supabaseClient
+          .from('profiles').select('*').eq('email', currentUser.email).maybeSingle();
+        if (prof) currentUser = prof;
+
+        const { data: tradesData, error: tradesErr } = await supabaseClient
+          .from('trades').select('*').eq('user_email', currentUser.email).order('created_at', { ascending: false });
+        if (!tradesErr) userTrades = tradesData || [];
+
+        const { data: monData, error: monErr } = await supabaseClient
+          .from('monitored_trades').select('*').eq('user_email', currentUser.email).order('created_at', { ascending: false });
+        if (!monErr) userMonitored = monData || [];
+
+        renderAllDashboardViews();
+      } catch (err) {
+        console.error('Data sync error:', err);
+      }
+    }
+
+    function renderAllDashboardViews() {
+      renderCapitalAndStats();
+      renderTradesJournalTables();
+      renderMonitoredTradesViews();
+      lucide.createIcons();
+    }
+
+    function formatCurrency(val) {
+      const num = Number(val) || 0;
+      const sign = num < 0 ? '-' : '';
+      return `${sign}$${Math.abs(num).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+
+    function renderCapitalAndStats() {
+      const startingCap = Number(currentUser?.starting_capital) || 0;
+      const completedTrades = userTrades.filter(t => t.status === 'Complete');
+      const netPnL = completedTrades.reduce((sum, t) => sum + (Number(t.pnl) || 0), 0);
+      const currentBalance = startingCap + netPnL;
+      const wins = completedTrades.filter(t => t.outcome === 'Win').length;
+      const winRate = completedTrades.length > 0 ? Math.round((wins / completedTrades.length) * 100) : 0;
+
+      document.getElementById('dash-starting-capital').textContent = formatCurrency(startingCap);
+      document.getElementById('dash-account-balance').textContent = formatCurrency(currentBalance);
+      document.getElementById('modal-starting-cap').textContent = formatCurrency(startingCap);
+      document.getElementById('modal-current-bal').textContent = formatCurrency(currentBalance);
+      document.getElementById('journal-capital-input').value = startingCap > 0 ? startingCap : '';
+
+      document.getElementById('card-journal-count').textContent = `${userTrades.length} Trade${userTrades.length === 1 ? '' : 's'}`;
+      document.getElementById('stat-total-trades').textContent = userTrades.length;
+      document.getElementById('stat-win-rate').textContent = `${winRate}%`;
+
+      const pnlEl = document.getElementById('stat-total-pnl');
+      pnlEl.textContent = `${netPnL >= 0 ? '+' : ''}${formatCurrency(netPnL)}`;
+      pnlEl.className = `text-xl font-extrabold ${netPnL >= 0 ? 'text-emerald-600' : 'text-red-600'}`;
+    }
+
+    function openJournalModal() {
+      openModal('journal-modal');
+      const startingCap = Number(currentUser?.starting_capital) || 0;
+      if (startingCap <= 0) {
+        setTimeout(() => {
+          document.getElementById('journal-capital-input').focus();
+          showToast('Please enter your Initial / Starting Capital to track your live Account Balance.', 'info');
+        }, 150);
+      }
+    }
+
+    function openStartingCapitalPrompt() {
+      openModal('journal-modal');
+      setTimeout(() => { document.getElementById('journal-capital-input').focus(); }, 150);
+    }
+
+    async function saveStartingCapital(e) {
+      e.preventDefault();
+      if (!currentUser || !supabaseClient) return;
+      const capVal = parseFloat(document.getElementById('journal-capital-input').value);
+      if (isNaN(capVal) || capVal < 0) { showToast('Enter a valid starting capital amount.', 'error'); return; }
+      try {
+        const { error } = await supabaseClient
+          .from('profiles').update({ starting_capital: capVal }).eq('email', currentUser.email);
+        if (error) throw error;
+        currentUser.starting_capital = capVal;
+        renderCapitalAndStats();
+        showToast(`Starting capital updated to ${formatCurrency(capVal)}!`, 'success');
+      } catch (err) {
+        showToast(err.message || 'Failed to update starting capital.', 'error');
+      }
+    }
+
+    function calculateTradeRR() {
+      const risked = parseFloat(document.getElementById('trade-amount-risked').value);
+      const target = parseFloat(document.getElementById('trade-profit-target').value);
+      const rrInput = document.getElementById('trade-rr');
+      if (!isNaN(risked) && !isNaN(target) && risked > 0) {
+        rrInput.value = `1 : ${(target / risked).toFixed(2)}`;
+        return;
+      }
+      rrInput.value = '1 : 0.00';
+    }
+
+    function toggleCompletedOutcomeFields() {
+      const orderType = document.getElementById('trade-order-type').value;
+      const fields = document.getElementById('complete-order-fields');
+      const pnlInput = document.getElementById('trade-pnl-amount');
+      if (orderType === 'complete') {
+        fields.classList.remove('hidden');
+        pnlInput.required = true;
+      } else {
+        fields.classList.add('hidden');
+        pnlInput.required = false;
+      }
+    }
+
+    async function handleAddTrade(e) {
+      e.preventDefault();
+      if (!currentUser || !supabaseClient) return;
+
+      const pair = document.getElementById('trade-pair').value.trim().toUpperCase();
+      const direction = document.getElementById('trade-direction').value;
+      const amount_risked = parseFloat(document.getElementById('trade-amount-risked').value);
+      const profit_target = parseFloat(document.getElementById('trade-profit-target').value);
+      const rr = document.getElementById('trade-rr').value;
+      const orderType = document.getElementById('trade-order-type').value;
+      const notes = document.getElementById('trade-notes').value.trim();
+
+      let status = 'Waiting';
+      let outcome = null;
+      let pnl = 0;
+
+      if (orderType === 'complete') {
+        status = 'Complete';
+        outcome = document.getElementById('trade-outcome').value;
+        const rawAmount = Math.abs(parseFloat(document.getElementById('trade-pnl-amount').value) || 0);
+        pnl = outcome === 'Win' ? rawAmount : -rawAmount;
+      }
+
+      try {
+        const { error } = await supabaseClient
+          .from('trades')
+          .insert({ user_email: currentUser.email, pair, direction, amount_risked, profit_target, rr, status, outcome, pnl, notes });
+        if (error) throw error;
+
+        document.getElementById('new-trade-form').reset();
+        document.getElementById('trade-rr').value = '1 : 0.00';
+        toggleCompletedOutcomeFields();
+
+        await loadUserDashboardData();
+        showToast(
+          status === 'Complete' ? `Completed ${outcome} recorded & account balance updated!` : `Placed order for ${pair} saved as Waiting!`,
+          'success'
+        );
+      } catch (err) {
+        showToast(err.message || 'Error saving trade to Supabase.', 'error');
+      }
+    }
+
+    function openSettleTradeModal(tradeId, pair) {
+      document.getElementById('settle-trade-id').value = tradeId;
+      document.getElementById('settle-trade-label').textContent = pair;
+      document.getElementById('settle-trade-amount').value = '';
+      openModal('settle-trade-modal');
+    }
+
+    async function confirmSettleTrade(e) {
+      e.preventDefault();
+      if (!supabaseClient) return;
+      const tradeId = document.getElementById('settle-trade-id').value;
+      const outcome = document.getElementById('settle-trade-outcome').value;
+      const rawAmount = Math.abs(parseFloat(document.getElementById('settle-trade-amount').value) || 0);
+      const pnl = outcome === 'Win' ? rawAmount : -rawAmount;
+      try {
+        const { error } = await supabaseClient
+          .from('trades').update({ status: 'Complete', outcome, pnl }).eq('id', tradeId);
+        if (error) throw error;
+        closeModal('settle-trade-modal');
+        await loadUserDashboardData();
+        showToast(`Trade marked as ${outcome} and account balance updated!`, 'success');
+      } catch (err) {
+        showToast(err.message || 'Failed to update trade.', 'error');
+      }
+    }
+
+    async function deleteTrade(tradeId) {
+      if (!supabaseClient) return;
+      try {
+        const { error } = await supabaseClient.from('trades').delete().eq('id', tradeId);
+        if (error) throw error;
+        await loadUserDashboardData();
+        showToast('Trade deleted and balance recalculated.', 'info');
+      } catch (err) {
+        showToast(err.message || 'Could not delete trade.', 'error');
+      }
+    }
+
+    function renderTradesJournalTables() {
+      const dashTbody = document.getElementById('dash-journal-tbody');
+      const bottomTbody = document.getElementById('bottom-journal-tbody');
+      const fullTbody = document.getElementById('full-journal-tbody');
+
+      if (!userTrades.length) {
+        dashTbody.innerHTML = `<tr><td colspan="4" class="py-10 text-center text-slate-400 text-xs">No journal entries yet. Open journal to set capital &amp; log trades.</td></tr>`;
+        bottomTbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400 text-xs">No trades logged yet. Click "+ Add Trade" to start recording.</td></tr>`;
+        fullTbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-slate-400">No trades recorded in your journal yet.</td></tr>`;
+        return;
+      }
+
+      dashTbody.innerHTML = userTrades.slice(0, 5).map(t => {
+        const isWaiting = t.status === 'Waiting';
+        const badge = isWaiting
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Waiting</span>`
+          : t.outcome === 'Win'
+            ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">Win</span>`
+            : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700">Loss</span>`;
+        const pnlStr = isWaiting
+          ? `<span class="text-slate-400">--</span>`
+          : `<span class="font-bold ${Number(t.pnl) >= 0 ? 'text-emerald-600' : 'text-red-600'}">${Number(t.pnl) >= 0 ? '+' : ''}${formatCurrency(t.pnl)}</span>`;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2 px-2.5 font-bold text-indigo-950">${escapeHTML(t.pair)}</td>
+            <td class="py-2 px-2 text-slate-600 font-semibold">${escapeHTML(t.rr)}</td>
+            <td class="py-2 px-2">${badge}</td>
+            <td class="py-2 px-2.5 text-right">${pnlStr}</td>
+          </tr>`;
+      }).join('');
+
+      bottomTbody.innerHTML = userTrades.slice(0, 6).map(t => {
+        const dateStr = new Date(t.created_at).toLocaleDateString();
+        const isWaiting = t.status === 'Waiting';
+        const statusCell = isWaiting
+          ? `<button onclick="openSettleTradeModal('${t.id}', '${escapeHTML(t.pair)}')" class="px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px] cursor-pointer">Waiting (Settle)</button>`
+          : `<span class="font-bold ${t.outcome === 'Win' ? 'text-emerald-600' : 'text-red-600'}">${t.outcome}</span>`;
+        const pnlCell = isWaiting
+          ? `<span class="text-slate-400">Pending</span>`
+          : `<span class="font-bold ${Number(t.pnl) >= 0 ? 'text-emerald-600' : 'text-red-600'}">${Number(t.pnl) >= 0 ? '+' : ''}${formatCurrency(t.pnl)}</span>`;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2.5 px-3 text-slate-600">${dateStr}</td>
+            <td class="py-2.5 px-3 font-extrabold text-indigo-950">${escapeHTML(t.pair)}</td>
+            <td class="py-2.5 px-2.5 font-bold ${t.direction === 'BUY' ? 'text-emerald-600' : 'text-red-600'}">${t.direction}</td>
+            <td class="py-2.5 px-2.5 font-semibold text-indigo-900">${escapeHTML(t.rr)}</td>
+            <td class="py-2.5 px-2.5">${statusCell}</td>
+            <td class="py-2.5 px-3 text-right">${pnlCell}</td>
+          </tr>`;
+      }).join('');
+
+      fullTbody.innerHTML = userTrades.map(t => {
+        const dateStr = new Date(t.created_at).toLocaleDateString();
+        const isWaiting = t.status === 'Waiting';
+        const statusBadge = isWaiting
+          ? `<div class="flex items-center gap-1.5">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">Waiting</span>
+              <button onclick="openSettleTradeModal('${t.id}', '${escapeHTML(t.pair)}')" class="px-2.5 py-1 rounded-lg bg-indigo-900 hover:bg-orange-500 text-white text-[11px] font-bold transition cursor-pointer">Set Win/Loss</button>
+             </div>`
+          : `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${t.outcome === 'Win' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">${t.outcome}</span>`;
+        const pnlText = isWaiting
+          ? `<span class="text-slate-400 text-xs">Waiting</span>`
+          : `<span class="font-extrabold ${Number(t.pnl) >= 0 ? 'text-emerald-600' : 'text-red-600'}">${Number(t.pnl) >= 0 ? '+' : ''}${formatCurrency(t.pnl)}</span>`;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-3.5 text-slate-600 whitespace-nowrap">${dateStr}</td>
+            <td class="py-3 px-3.5 font-extrabold text-indigo-950">${escapeHTML(t.pair)}</td>
+            <td class="py-3 px-3 font-bold ${t.direction === 'BUY' ? 'text-emerald-600' : 'text-red-600'}">${t.direction}</td>
+            <td class="py-3 px-3 font-mono text-xs">${t.amount_risked}</td>
+            <td class="py-3 px-3 font-mono text-xs">${t.profit_target}</td>
+            <td class="py-3 px-3 font-bold text-indigo-900">${escapeHTML(t.rr)}</td>
+            <td class="py-3 px-3">${statusBadge}</td>
+            <td class="py-3 px-3.5 text-right whitespace-nowrap">${pnlText}</td>
+            <td class="py-3 px-3.5 text-center">
+              <button onclick="deleteTrade('${t.id}')" title="Delete Trade" class="p-1.5 text-slate-400 hover:text-red-600 transition cursor-pointer">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    function appendTimeframe(tf) {
+      const input = document.getElementById('mon-timeframes');
+      const existing = input.value.split(',').map(s => s.trim()).filter(Boolean);
+      if (!existing.includes(tf)) { existing.push(tf); input.value = existing.join(', '); }
+    }
+
+    async function handleAddMonitoredTrade(e) {
+      e.preventDefault();
+      if (!currentUser || !supabaseClient) return;
+      const pair = document.getElementById('mon-pair').value.trim().toUpperCase();
+      const timeframes = document.getElementById('mon-timeframes').value.trim();
+      const reason = document.getElementById('mon-reason').value.trim();
+      try {
+        const { error } = await supabaseClient
+          .from('monitored_trades')
+          .insert({ user_email: currentUser.email, pair, timeframes, reason });
+        if (error) throw error;
+        document.getElementById('mon-pair').value = '';
+        document.getElementById('mon-timeframes').value = '';
+        document.getElementById('mon-reason').value = '';
+        await loadUserDashboardData();
+        showToast(`${pair} (${timeframes}) added to Trades Monitor!`, 'success');
+      } catch (err) {
+        showToast(err.message || 'Failed to add monitored trade.', 'error');
+      }
+    }
+
+    async function deleteMonitoredTrade(id) {
+      if (!supabaseClient) return;
+      try {
+        const { error } = await supabaseClient.from('monitored_trades').delete().eq('id', id);
+        if (error) throw error;
+        await loadUserDashboardData();
+        showToast('Removed from Trades Monitor.', 'info');
+      } catch (err) {
+        showToast(err.message || 'Could not remove monitored trade.', 'error');
+      }
+    }
+
+    function renderMonitoredTradesViews() {
+      const count = userMonitored.length;
+      document.getElementById('dash-monitored-hero-count').textContent = `${count} Active`;
+      document.getElementById('card-monitored-badge').textContent = `${count} Monitored`;
+      document.getElementById('modal-monitored-count').textContent = count;
+
+      const tfSet = new Set();
+      userMonitored.forEach(item => {
+        item.timeframes.split(',').map(s => s.trim()).filter(Boolean).forEach(tf => tfSet.add(tf));
+      });
+      document.getElementById('card-monitored-tfs').textContent = tfSet.size > 0 ? Array.from(tfSet).join(', ') : 'None set';
+
+      const dashTbody = document.getElementById('dash-monitor-tbody');
+      const fullTbody = document.getElementById('full-monitor-tbody');
+
+      if (!count) {
+        dashTbody.innerHTML = `<tr><td colspan="3" class="py-8 text-center text-slate-400 text-xs">No trades monitored yet. Click below to add setups.</td></tr>`;
+        fullTbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-400">No monitored trades added yet.</td></tr>`;
+        return;
+      }
+
+      dashTbody.innerHTML = userMonitored.map(m => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2 px-2.5 font-extrabold text-indigo-950">${escapeHTML(m.pair)}</td>
+          <td class="py-2 px-2 font-bold text-orange-600">${escapeHTML(m.timeframes)}</td>
+          <td class="py-2 px-2.5 text-slate-600 truncate max-w-[125px]" title="${escapeHTML(m.reason)}">${escapeHTML(m.reason)}</td>
+        </tr>`).join('');
+
+      fullTbody.innerHTML = userMonitored.map(m => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-3 px-4 font-extrabold text-indigo-950">${escapeHTML(m.pair)}</td>
+          <td class="py-3 px-4"><span class="px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-950 text-xs font-bold">${escapeHTML(m.timeframes)}</span></td>
+          <td class="py-3 px-4 text-slate-700">${escapeHTML(m.reason)}</td>
+          <td class="py-3 px-4 text-center">
+            <button onclick="deleteMonitoredTrade('${m.id}')" class="p-1.5 text-slate-400 hover:text-red-600 transition cursor-pointer">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </td>
+        </tr>`).join('');
+    }
+
+    function initTradingViewWidgets() {
+      if (typeof TradingView === 'undefined') return;
+
+      const miniContainer = document.getElementById('tv-mini-widget');
+      if (miniContainer && !miniContainer.hasChildNodes()) {
+        new TradingView.widget({
+          autosize: true, symbol: currentChartSymbol, interval: '60', timezone: 'Etc/UTC',
+          theme: 'light', style: '1', locale: 'en', hide_top_toolbar: true, hide_legend: true,
+          save_image: false, container_id: 'tv-mini-widget'
+        });
+      }
+
+      const embedContainer = document.getElementById('tv-embedded-widget');
+      if (embedContainer && !embedContainer.hasChildNodes()) {
+        new TradingView.widget({
+          autosize: true, symbol: currentChartSymbol, interval: '60', timezone: 'Etc/UTC',
+          theme: 'dark', style: '1', locale: 'en', toolbar_bg: '#131722', enable_publishing: false,
+          hide_side_toolbar: false, allow_symbol_change: true, container_id: 'tv-embedded-widget'
+        });
+      }
+    }
+
+    function openFullscreenChart() {
+      openModal('chart-modal');
+      renderFullscreenTradingView(currentChartSymbol);
+    }
+
+    function renderFullscreenTradingView(symbol) {
+      const container = document.getElementById('tv-fullscreen-widget');
+      container.innerHTML = '';
+      if (typeof TradingView !== 'undefined') {
+        new TradingView.widget({
+          autosize: true, symbol: symbol, interval: '60', timezone: 'Etc/UTC',
+          theme: 'dark', style: '1', locale: 'en', toolbar_bg: '#131722', enable_publishing: false,
+          withdateranges: true, hide_side_toolbar: false, allow_symbol_change: true,
+          details: true, hotlist: true, calendar: false, container_id: 'tv-fullscreen-widget'
+        });
+      }
+    }
+
+    const CHART_INSTRUMENTS = {
+      currency: [
+        { label: 'EURUSD', tv: 'FX:EURUSD' }, { label: 'GBPUSD', tv: 'FX:GBPUSD' },
+        { label: 'USDJPY', tv: 'FX:USDJPY' }, { label: 'AUDUSD', tv: 'FX:AUDUSD' },
+        { label: 'USDCAD', tv: 'FX:USDCAD' }, { label: 'USDCHF', tv: 'FX:USDCHF' },
+        { label: 'NZDUSD', tv: 'FX:NZDUSD' }, { label: 'EURJPY', tv: 'FX:EURJPY' },
+        { label: 'AUDJPY', tv: 'FX:AUDJPY' }, { label: 'EURAUD', tv: 'FX:EURAUD' },
+        { label: 'AUDCAD', tv: 'FX:AUDCAD' }, { label: 'GBPAUD', tv: 'FX:GBPAUD' },
+        { label: 'NZDJPY', tv: 'FX:NZDJPY' }, { label: 'GBPCAD', tv: 'FX:GBPCAD' },
+        { label: 'CADJPY', tv: 'FX:CADJPY' }, { label: 'EURCAD', tv: 'FX:EURCAD' },
+        { label: 'AUDNZD', tv: 'FX:AUDNZD' }, { label: 'AUDCHF', tv: 'FX:AUDCHF' },
+        { label: 'CHFJPY', tv: 'FX:CHFJPY' }, { label: 'GBPCHF', tv: 'FX:GBPCHF' },
+        { label: 'GBPNZD', tv: 'FX:GBPNZD' }, { label: 'EURCHF', tv: 'FX:EURCHF' },
+        { label: 'EURNZD', tv: 'FX:EURNZD' }, { label: 'NZDCAD', tv: 'FX:NZDCAD' },
+        { label: 'CADCHF', tv: 'FX:CADCHF' }
+      ],
+      indices: [
+        { label: 'VOLATILITY_5_INDEX', tv: 'DERIV:VOLATILITY_5_INDEX' },
+        { label: 'VOLATILITY_5_1S_INDEX', tv: 'DERIV:VOLATILITY_5_1S_INDEX' },
+        { label: 'VOLATILITY_10_INDEX', tv: 'DERIV:VOLATILITY_10_INDEX' },
+        { label: 'VOLATILITY_10_1S_INDEX', tv: 'DERIV:VOLATILITY_10_1S_INDEX' },
+        { label: 'VOLATILITY_15_INDEX', tv: 'DERIV:VOLATILITY_15_INDEX' },
+        { label: 'VOLATILITY_15_1S_INDEX', tv: 'DERIV:VOLATILITY_15_1S_INDEX' },
+        { label: 'VOLATILITY_25_INDEX', tv: 'DERIV:VOLATILITY_25_INDEX' },
+        { label: 'VOLATILITY_25_1S_INDEX', tv: 'DERIV:VOLATILITY_25_1S_INDEX' },
+        { label: 'VOLATILITY_30_INDEX', tv: 'DERIV:VOLATILITY_30_INDEX' },
+        { label: 'VOLATILITY_30_1S_INDEX', tv: 'DERIV:VOLATILITY_30_1S_INDEX' },
+        { label: 'VOLATILITY_50_INDEX', tv: 'DERIV:VOLATILITY_50_INDEX' },
+        { label: 'VOLATILITY_50_1S_INDEX', tv: 'DERIV:VOLATILITY_50_1S_INDEX' },
+        { label: 'VOLATILITY_75_INDEX', tv: 'DERIV:VOLATILITY_75_INDEX' },
+        { label: 'VOLATILITY_75_1S_INDEX', tv: 'DERIV:VOLATILITY_75_1S_INDEX' },
+        { label: 'VOLATILITY_100_INDEX', tv: 'DERIV:VOLATILITY_100_INDEX' },
+        { label: 'VOLATILITY_100_1S_INDEX', tv: 'DERIV:VOLATILITY_100_1S_INDEX' },
+        { label: 'JUMP_10_INDEX', tv: 'DERIV:JUMP_10_INDEX' },
+        { label: 'JUMP_25_INDEX', tv: 'DERIV:JUMP_25_INDEX' },
+        { label: 'JUMP_50_INDEX', tv: 'DERIV:JUMP_50_INDEX' },
+        { label: 'JUMP_75_INDEX', tv: 'DERIV:JUMP_75_INDEX' },
+        { label: 'JUMP_100_INDEX', tv: 'DERIV:JUMP_100_INDEX' }
+      ]
+    };
+
+    let chartCategory = 'currency';
+    let chartIndex = 0;
+
+    function chartList() { return CHART_INSTRUMENTS[chartCategory] || CHART_INSTRUMENTS.currency; }
+    function currentChartItem() {
+      const list = chartList();
+      if (chartIndex < 0) chartIndex = 0;
+      if (chartIndex > list.length - 1) chartIndex = list.length - 1;
+      return list[chartIndex];
+    }
+    function setChartCategory(cat) {
+      if (!CHART_INSTRUMENTS[cat]) cat = 'currency';
+      chartCategory = cat; chartIndex = 0; syncChartControls(); applyChartInstrument();
+    }
+    function chartStep(dir) {
+      const list = chartList();
+      chartIndex = (chartIndex + (dir > 0 ? 1 : -1) + list.length) % list.length;
+      applyChartInstrument();
+    }
+    function selectChartInstrument(value) {
+      const list = chartList();
+      const idx = list.findIndex(i => i.tv === value || i.label === value);
+      if (idx < 0) return;
+      chartIndex = idx; applyChartInstrument();
+    }
+    function syncChartControls() {
+      const cardCat = document.getElementById('card-chart-category');
+      const fsCat = document.getElementById('fullscreen-category-select');
+      if (cardCat) cardCat.value = chartCategory;
+      if (fsCat) fsCat.value = chartCategory;
+      const fsSymbol = document.getElementById('fullscreen-symbol-select');
+      if (fsSymbol) {
+        const list = chartList();
+        const keep = fsSymbol.value;
+        fsSymbol.innerHTML = list.map(i => '<option value="' + i.tv + '">' + i.label + '</option>').join('');
+        fsSymbol.value = list[chartIndex] ? list[chartIndex].tv : (keep || '');
+      }
+    }
+    function applyChartInstrument() {
+      const item = currentChartItem();
+      if (!item) return;
+      currentChartSymbol = item.tv;
+      const name = document.getElementById('card-chart-name');
+      if (name) name.textContent = item.label;
+      const pos = document.getElementById('card-chart-pos');
+      if (pos) pos.textContent = (chartIndex + 1) + ' / ' + chartList().length;
+      syncChartControls();
+      const fsPos = document.getElementById('fullscreen-chart-pos');
+      if (fsPos) fsPos.textContent = item.label + '  ' + (chartIndex + 1) + ' / ' + chartList().length;
+      refreshChartWidgets();
+    }
+    function refreshChartWidgets() {
+      const mini = document.getElementById('tv-mini-widget');
+      const embedded = document.getElementById('tv-embedded-widget');
+      if (mini) mini.innerHTML = '';
+      if (embedded) embedded.innerHTML = '';
+      if (typeof TradingView !== 'undefined') initTradingViewWidgets();
+      const modal = document.getElementById('chart-modal');
+      if (modal && !modal.classList.contains('hidden')) renderFullscreenTradingView(currentChartSymbol);
+    }
+
+    /* ==========================================================
+       FOREX FACTORY BOARD — AUTO OCR, DAY-SCOPED, AUTO-ADVANCE
+       ========================================================== */
+    const FF_STORE_KEY = 'traders_hub_ff_events_v1';
+    let ffEvents = [];
+    let ffBoardSource = '';
+    let ffTickTimer = null;
+    let ffReviewRows = [];
+    let ffLastActiveDate = null;
+
+    const FF_SPEECH_RE = /(speaks|speech|press conf|testimony|testifies|statement|remarks|conference|address|briefing)/i;
+    function ffIsSpeech(title) { return FF_SPEECH_RE.test(String(title || '')); }
+    function ffPad(n) { return (n < 10 ? '0' : '') + n; }
+    function ffImpactClass(impact) {
+      return String(impact).toLowerCase() === 'high'
+        ? 'bg-red-50 text-red-700 border-red-200'
+        : 'bg-orange-50 text-orange-700 border-orange-200';
+    }
+    function ffIsTradable(impact) {
+      const v = String(impact || '').toLowerCase();
+      return v === 'high' || v === 'medium';
+    }
+    function ffLoadEvents() {
+      try {
+        const raw = localStorage.getItem(FF_STORE_KEY);
+        ffEvents = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(ffEvents)) ffEvents = [];
+        ffBoardSource = ffEvents.length ? 'Screenshot' : '';
+      } catch (err) { ffEvents = []; ffBoardSource = ''; }
+    }
+    function ffSaveEvents() {
+      try { localStorage.setItem(FF_STORE_KEY, JSON.stringify(ffEvents)); }
+      catch (err) { showToast('Could not save events on this device.', 'error'); }
+    }
+    function ffEventTime(ev) {
+      if (!ev || !ev.date || !ev.time) return null;
+      const parts = String(ev.time).split(':');
+      const hh = parseInt(parts[0], 10);
+      const mm = parseInt(parts[1] || '0', 10);
+      const dparts = String(ev.date).split('-');
+      const d = new Date(
+        parseInt(dparts[0], 10), parseInt(dparts[1], 10) - 1, parseInt(dparts[2], 10),
+        isNaN(hh) ? 0 : hh, isNaN(mm) ? 0 : mm, 0, 0
+      );
+      const t = d.getTime();
+      return isNaN(t) ? null : t;
+    }
+    function ffTodayIso(nowMs) {
+      const n = new Date(nowMs || Date.now());
+      return n.getFullYear() + '-' + ffPad(n.getMonth() + 1) + '-' + ffPad(n.getDate());
+    }
+    function ffFormatDateDay(dateStr) {
+      if (!dateStr) return { day: '', shortDay: '', shortDate: '', fullDate: '' };
+      const p = String(dateStr).split('-');
+      if (p.length !== 3) return { day: '', shortDay: '', shortDate: dateStr, fullDate: dateStr };
+      const d = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10));
+      if (isNaN(d.getTime())) return { day: '', shortDay: '', shortDate: dateStr, fullDate: dateStr };
+      const daysFull = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+      const daysShort = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+      const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      return {
+        day: daysFull[d.getDay()], shortDay: daysShort[d.getDay()],
+        shortDate: months[d.getMonth()] + ' ' + ffPad(d.getDate()),
+        fullDate: months[d.getMonth()] + ' ' + ffPad(d.getDate()) + ', ' + d.getFullYear()
+      };
+    }
+    function getActiveFFDate(nowMs) {
+      const todayIso = ffTodayIso(nowMs);
+      const tradable = ffEvents.filter(ev => ffIsTradable(ev.impact));
+      const todayRemaining = tradable.filter(ev => {
+        if (ev.date !== todayIso) return false;
+        const ts = ffEventTime(ev);
+        return ts && ts > nowMs - 5 * 60 * 1000;
+      });
+      if (todayRemaining.length > 0) return todayIso;
+      const futureDates = [...new Set(tradable.map(ev => ev.date))].filter(d => d > todayIso).sort();
+      for (const d of futureDates) {
+        if (tradable.some(ev => ev.date === d && ffEventTime(ev) > nowMs)) return d;
+      }
+      return todayIso;
+    }
+    function updateFFUploadDatePreview() {
+      const dateInput = document.getElementById('ff-upload-date');
+      const preview = document.getElementById('ff-upload-day-preview');
+      if (!dateInput || !preview) return;
+      if (!dateInput.value) dateInput.value = ffTodayIso();
+      const info = ffFormatDateDay(dateInput.value);
+      preview.textContent = info.day ? ('Selected Day: ' + info.day + ' (' + info.fullDate + ')') : 'Day: --';
+    }
+    function normalizeTime(raw) {
+      const m = String(raw).match(/^(\d{1,2}):(\d{2})\s*(am|pm)?$/i);
+      if (!m) return null;
+      let h = parseInt(m[1], 10);
+      const min = m[2];
+      const ampm = (m[3] || '').toLowerCase();
+      if (ampm === 'pm' && h < 12) h += 12;
+      if (ampm === 'am' && h === 12) h = 0;
+      if (h < 0 || h > 23) return null;
+      return ffPad(h) + ':' + min;
+    }
+
+    async function processFFImageWithBoundingBoxes(file, uploadDate) {
+      const result = await Tesseract.recognize(file, 'eng');
+      const words = result.data.words || [];
+      const events = [];
+
+      const img = new Image();
+      img.src = URL.createObjectURL(file);
+      await new Promise(r => { img.onload = r; });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+
+      const scaleX = canvas.width / (result.data.width || canvas.width);
+      const scaleY = canvas.height / (result.data.height || canvas.height);
+
+      function sampleColorAt(cx, cy) {
+        cx = Math.round(cx); cy = Math.round(cy);
+        if (cx < 0 || cy < 0 || cx >= canvas.width || cy >= canvas.height) return null;
+        const i = (cy * canvas.width + cx) * 4;
+        return { r: imageData[i], g: imageData[i+1], b: imageData[i+2] };
+      }
+      function classifyImpact(rgb) {
+        if (!rgb) return null;
+        const { r, g, b } = rgb;
+        if (r > 170 && g < 90 && b < 90) return 'High';
+        if (r > 200 && g > 110 && g < 190 && b < 90) return 'Medium';
+        return null;
+      }
+
+      const lineMap = new Map();
+      for (const w of words) {
+        const key = Math.round((w.bbox.y0 * scaleY) / 10) * 10;
+        if (!lineMap.has(key)) lineMap.set(key, []);
+        lineMap.get(key).push(w);
+      }
+      const sortedLines = [...lineMap.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([y, ws]) => ({ y, words: ws.sort((a, b) => a.bbox.x0 - b.bbox.x0) }));
+
+      let currentTime = null;
+      let currentCcy = null;
+      const timeRe = /^\d{1,2}:\d{2}\s*(?:am|pm)?$/i;
+      const ccyRe = /^(USD|EUR|GBP|JPY|AUD|NZD|CAD|CHF|CNY|ALL)$/;
+
+      for (const line of sortedLines) {
+        const text = line.words.map(w => w.text).join(' ');
+        if (/^(Bid|Chart|Pip|% Chg|Majors|Live|Actual|Forex|Forums|Trades|News|Calendar|Market|Brokers)/i.test(text)) continue;
+        if (/\d+\.\d{4}/.test(text) && line.words.length < 4) continue;
+        if (/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/i.test(text)) continue;
+
+        let timeToken = line.words.find(w => timeRe.test(w.text));
+        let ccyToken = line.words.find(w => ccyRe.test(w.text));
+
+        let eventStartX;
+        if (timeToken) {
+          currentTime = normalizeTime(timeToken.text);
+          currentCcy = ccyToken ? ccyToken.text.toUpperCase() : currentCcy;
+          eventStartX = ccyToken ? ccyToken.bbox.x1 : timeToken.bbox.x1;
+        } else if (ccyToken && currentTime) {
+          currentCcy = ccyToken.text.toUpperCase();
+          eventStartX = ccyToken.bbox.x1;
+        } else if (currentTime && currentCcy) {
+          eventStartX = line.words[0]?.bbox.x0 || 0;
+        } else { continue; }
+
+        const impactBoxX = (line.words[0].bbox.x0 * scaleX) + 40;
+        const sampleY = line.y + 5;
+
+        let impact = null;
+        for (let dx = 0; dx < 60; dx += 4) {
+          for (let dy = -6; dy <= 10; dy += 4) {
+            impact = classifyImpact(sampleColorAt(impactBoxX + dx, sampleY + dy));
+            if (impact) break;
+          }
+          if (impact) break;
+        }
+        if (!impact) continue;
+
+        const titleWords = line.words.filter(w => {
+          if (w === timeToken || w === ccyToken) return false;
+          if (w.bbox.x0 < eventStartX + 10) return false;
+          if (w.text.length <= 2 && /^[^\w]+$/.test(w.text)) return false;
+          return true;
+        });
+        const title = titleWords.map(w => w.text).join(' ').trim();
+        if (!title) continue;
+
+        events.push({
+          id: crypto.randomUUID ? crypto.randomUUID() : 'ff-' + Date.now() + Math.random(),
+          date: uploadDate, time: currentTime, ccy: currentCcy, impact, title,
+          type: ffIsSpeech(title) ? 'Speech' : 'Data'
+        });
+      }
+
+      const seen = new Set();
+      return events.filter(ev => {
+        const k = ev.date + '|' + ev.time + '|' + ev.ccy + '|' + ev.title.toLowerCase();
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+    }
+
+    async function handleFFFiles(files) {
+      if (!files || !files.length) return;
+      const dateInput = document.getElementById('ff-upload-date');
+      if (!dateInput.value) dateInput.value = ffTodayIso();
+      const uploadDate = dateInput.value;
+
+      const progressWrap = document.getElementById('ff-progress-wrap');
+      const progressBar = document.getElementById('ff-progress-bar');
+      const progressText = document.getElementById('ff-progress-text');
+      progressWrap.classList.remove('hidden');
+      progressBar.style.width = '0%';
+
+      const imageStrip = document.getElementById('ff-image-strip');
+      imageStrip.innerHTML = '';
+      ffReviewRows = [];
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const thumb = document.createElement('div');
+        thumb.className = 'shrink-0 w-20 h-16 rounded-lg overflow-hidden border border-slate-200 bg-slate-100';
+        const img = document.createElement('img');
+        img.className = 'w-full h-full object-cover';
+        img.src = URL.createObjectURL(file);
+        thumb.appendChild(img);
+        imageStrip.appendChild(thumb);
+
+        progressText.textContent = `Reading screenshot ${i + 1} of ${files.length}…`;
+        try {
+          const parsed = await processFFImageWithBoundingBoxes(file, uploadDate);
+          ffReviewRows.push(...parsed);
+          progressBar.style.width = Math.round(((i + 1) / files.length) * 100) + '%';
+          progressText.textContent = `Processed screenshot ${i + 1} of ${files.length}`;
+        } catch (err) {
+          console.error('OCR failed for', file.name, err);
+          showToast(`Could not read ${file.name}. Try a clearer screenshot.`, 'error');
+        }
+      }
+
+      progressBar.style.width = '100%';
+      progressText.textContent = `Done — ${ffReviewRows.length} events extracted.`;
+
+      const uniqueRows = [];
+      const seen = new Set();
+      for (const ev of ffReviewRows) {
+        const k = ev.date + '|' + ev.time + '|' + ev.ccy + '|' + ev.title.toLowerCase();
+        if (!seen.has(k)) { seen.add(k); uniqueRows.push(ev); }
+      }
+      ffReviewRows = uniqueRows;
+
+      renderFFReviewTable();
+
+      if (ffReviewRows.length > 0) {
+        ffAutoSaveReview(uploadDate);
+        setTimeout(() => {
+          progressWrap.classList.add('hidden');
+          closeModal('ff-upload-modal');
+        }, 800);
+      } else {
+        setTimeout(() => progressWrap.classList.add('hidden'), 2000);
+        showToast('No medium/high events detected. Try a clearer screenshot or a different date.', 'info');
+      }
+    }
+
+    function renderFFReviewTable() {
+      const tbody = document.getElementById('ff-review-tbody');
+      const countEl = document.getElementById('ff-review-count');
+      if (countEl) countEl.textContent = '(' + ffReviewRows.length + ')';
+
+      if (!ffReviewRows.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="py-6 text-center text-slate-400 text-[11px]">No events detected yet. Upload a screenshot above.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = ffReviewRows.slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).map(ev => `
+        <tr class="border-b border-slate-100">
+          <td class="py-1.5 px-2 text-slate-600 whitespace-nowrap">${escapeHTML(ev.date)}</td>
+          <td class="py-1.5 px-1.5 font-bold text-indigo-950">${escapeHTML(ev.time)}</td>
+          <td class="py-1.5 px-1.5 font-bold text-slate-700">${escapeHTML(ev.ccy)}</td>
+          <td class="py-1.5 px-1.5"><span class="px-1.5 py-0.5 rounded border text-[9px] font-extrabold uppercase ${ffImpactClass(ev.impact)}">${escapeHTML(ev.impact)}</span></td>
+          <td class="py-1.5 px-1.5"><span class="px-1.5 py-0.5 rounded border text-[9px] font-extrabold ${ev.type === 'Speech' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-slate-50 text-slate-600 border-slate-200'}">${escapeHTML(ev.type)}</span></td>
+          <td class="py-1.5 px-2 text-slate-800">${escapeHTML(ev.title)}</td>
+          <td class="py-1.5 px-1.5 text-center"><i data-lucide="check" class="w-3.5 h-3.5 text-emerald-600 inline"></i></td>
+        </tr>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    function ffAutoSaveReview(uploadDate) {
+      ffEvents = ffEvents.filter(ev => ev.date !== uploadDate);
+      ffEvents.push(...ffReviewRows);
+      ffEvents.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+      ffSaveEvents();
+      ffBoardSource = 'Screenshot';
+      renderFFBoard();
+      showToast(`${ffReviewRows.length} events auto-saved for ${uploadDate}.`, 'success');
+    }
+
+    function updateFFDateHeaderAndHero(nowMs) {
+      const nowObj = new Date(nowMs);
+      const activeDate = getActiveFFDate(nowMs);
+      const activeInfo = ffFormatDateDay(activeDate);
+      const todayIso = ffTodayIso(nowMs);
+
+      const dayEl = document.getElementById('ff-cal-day');
+      const dateEl = document.getElementById('ff-cal-date');
+      const clockEl = document.getElementById('ff-cal-clock');
+
+      if (dayEl) dayEl.textContent = activeInfo.day + (activeDate !== todayIso ? ' (Next)' : '');
+      if (dateEl) dateEl.textContent = activeInfo.fullDate;
+      if (clockEl) clockEl.textContent = ffPad(nowObj.getHours()) + ':' + ffPad(nowObj.getMinutes()) + ':' + ffPad(nowObj.getSeconds());
+
+      const hiCountEl = document.getElementById('dash-hi-news-count');
+      const hiTimeEl = document.getElementById('dash-hi-next-time');
+      const hiCdEl = document.getElementById('dash-hi-news-countdown');
+      if (!hiCountEl || !hiTimeEl || !hiCdEl) return;
+
+      const upcoming = ffEvents
+        .filter(ev => ffIsTradable(ev.impact))
+        .map(ev => ({ ev, ts: ffEventTime(ev) }))
+        .filter(r => r.ts && r.ts > nowMs)
+        .sort((a, b) => a.ts - b.ts);
+
+      const highCount = upcoming.filter(r => r.ev.impact === 'High').length;
+      const medCount = upcoming.filter(r => r.ev.impact === 'Medium').length;
+      hiCountEl.innerHTML = `<span class="text-red-300">${highCount} High</span> <span class="text-orange-300">${medCount} Med</span>`;
+
+      if (!upcoming.length) {
+        hiTimeEl.textContent = '--:--';
+        hiTimeEl.className = 'text-[11px] font-extrabold text-orange-300';
+        hiCdEl.textContent = 'All news passed — awaiting next day';
+        hiCdEl.className = 'text-[11px] font-bold text-indigo-200 mt-0.5';
+        return;
+      }
+
+      const next = upcoming[0];
+      const isHigh = next.ev.impact === 'High';
+      hiTimeEl.textContent = `${next.ev.time} (${next.ev.ccy || ''})`;
+      hiTimeEl.className = `text-[11px] font-extrabold ${isHigh ? 'text-red-300' : 'text-orange-300'}`;
+
+      const remaining = next.ts - nowMs;
+      if (remaining > 0 && remaining <= 20 * 60 * 1000) {
+        const secs = Math.floor(remaining / 1000);
+        hiCdEl.textContent = `⚠ ${isHigh ? 'HIGH' : 'MEDIUM'} in ${ffPad(Math.floor(secs / 60))}:${ffPad(secs % 60)}`;
+        hiCdEl.className = 'text-[11px] font-extrabold text-amber-300 mt-0.5 tabular-nums animate-pulse';
+      } else {
+        hiCdEl.textContent = `${isHigh ? 'High' : 'Medium'}: ${next.ev.title || ''}`;
+        hiCdEl.className = 'text-[11px] font-bold text-indigo-200 mt-0.5 truncate';
+      }
+    }
+
+    function renderFFBoard() {
+      const now = Date.now();
+      const activeDate = getActiveFFDate(now);
+
+      if (activeDate !== ffLastActiveDate) {
+        ffLastActiveDate = activeDate;
+        if (activeDate !== ffTodayIso(now)) {
+          showToast(`Showing next trading day: ${ffFormatDateDay(activeDate).fullDate}`, 'info');
+        }
+      }
+
+      updateFFDateHeaderAndHero(now);
+
+      const tbody = document.getElementById('ff-news-tbody');
+      if (!tbody) return;
+
+      const dayEvents = ffEvents
+        .filter(ev => ev.date === activeDate && ffIsTradable(ev.impact))
+        .map(ev => ({ ev, ts: ffEventTime(ev) }))
+        .filter(r => r.ts !== null)
+        .sort((a, b) => a.ts - b.ts);
+
+      const countBadge = document.getElementById('ff-count-badge');
+      if (countBadge) countBadge.textContent = dayEvents.length + ' events';
+
+      const sourceBadge = document.getElementById('ff-source-badge');
+      if (sourceBadge) {
+        if (!ffEvents.length) {
+          sourceBadge.textContent = 'No data';
+          sourceBadge.className = 'px-2 py-1 rounded-md bg-slate-100 text-slate-500 text-[10px] font-bold uppercase tracking-wide';
+        } else {
+          sourceBadge.textContent = ffBoardSource || 'Screenshot';
+          sourceBadge.className = 'px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold uppercase tracking-wide';
+        }
+      }
+
+      if (!dayEvents.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-9 px-4 text-center text-slate-400 text-[11px] leading-relaxed">' +
+          'No medium or high impact events for this day.<br/>' +
+          'Tap <strong class="text-indigo-900">Upload Screenshots</strong> and select the date shown on the capture.' +
+          '</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = dayEvents.map(r => {
+        const ev = r.ev;
+        const dateInfo = ffFormatDateDay(ev.date);
+        const speech = ffIsSpeech(ev.title);
+        const remaining = r.ts - now;
+        const within20 = remaining > 0 && remaining <= 20 * 60 * 1000;
+        const passed = remaining <= 0;
+        const justNow = passed && (now - r.ts) < 5 * 60 * 1000;
+
+        let rowCls = '';
+        if (within20) rowCls = 'bg-amber-50';
+        else if (justNow) rowCls = 'bg-red-50/60';
+        else if (passed) rowCls = 'opacity-50';
+
+        let countdown = '-';
+        let cdCls = 'text-slate-300 font-bold';
+        if (justNow) { countdown = 'now'; cdCls = 'text-red-700 font-extrabold'; }
+        else if (passed) { countdown = 'passed'; cdCls = 'text-slate-400 font-semibold'; }
+        else if (within20) {
+          const secs = Math.floor(remaining / 1000);
+          countdown = ffPad(Math.floor(secs / 60)) + ':' + ffPad(secs % 60);
+          cdCls = 'text-amber-700 font-extrabold';
+        }
+
+        return '<tr class="' + rowCls + '" data-ff-id="' + escapeHTML(ev.id) + '">' +
+          '<td class="py-2 px-2 whitespace-nowrap">' +
+            '<div class="font-extrabold text-indigo-950 leading-tight">' + escapeHTML(ev.time) + '</div>' +
+            '<div class="text-[9px] font-bold text-slate-500 leading-tight">' + escapeHTML(dateInfo.shortDay + ' · ' + dateInfo.shortDate) + '</div>' +
+          '</td>' +
+          '<td class="py-2 px-1.5 font-bold text-slate-700">' + escapeHTML(ev.ccy || '') + '</td>' +
+          '<td class="py-2 px-1.5"><span class="px-1.5 py-0.5 rounded border text-[9px] font-extrabold uppercase ' +
+            (speech ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-slate-50 text-slate-600 border-slate-200') + '">' +
+            (speech ? 'Speech' : 'Data') + '</span></td>' +
+          '<td class="py-2 px-1.5"><span class="px-1.5 py-0.5 rounded border text-[9px] font-extrabold uppercase ' + ffImpactClass(ev.impact) + '">' +
+            escapeHTML(ev.impact) + '</span></td>' +
+          '<td class="py-2 px-2 text-slate-800 font-semibold leading-snug">' + escapeHTML(ev.title || '') + '</td>' +
+          '<td class="py-2 px-2 text-right whitespace-nowrap ' + cdCls + ' text-[11px] tabular-nums">' + countdown + '</td>' +
+          '</tr>';
+      }).join('');
+    }
+
+    function startFFTicker() {
+      if (ffTickTimer) clearInterval(ffTickTimer);
+      ffTickTimer = setInterval(() => {
+        const modal = document.getElementById('ff-upload-modal');
+        if (modal && !modal.classList.contains('hidden')) return;
+        renderFFBoard();
+      }, 1000);
+    }
+
+    function refreshForexBoard(btn) {
+      renderFFBoard();
+      if (btn) {
+        btn.classList.add('animate-spin');
+        setTimeout(() => btn.classList.remove('animate-spin'), 600);
+      }
+      showToast('Board refreshed.', 'success');
+    }
+
+    function openFFUploadModal() {
+      openModal('ff-upload-modal');
+      const dateInput = document.getElementById('ff-upload-date');
+      if (dateInput && !dateInput.value) dateInput.value = ffTodayIso();
+      updateFFUploadDatePreview();
+      const strip = document.getElementById('ff-image-strip');
+      if (strip) strip.innerHTML = '';
+      ffReviewRows = [];
+      renderFFReviewTable();
+      const pw = document.getElementById('ff-progress-wrap');
+      if (pw) pw.classList.add('hidden');
+    }
+
+    function initFFBoard() {
+      ffLoadEvents();
+      startFFTicker();
+      renderFFBoard();
+    }
+
+    function initForexBoard() {
+      ffLoadEvents();
+      startFFTicker();
+      renderFFBoard();
+    }
+
+    function openFFBoardFromNav() {
+      openFFUploadModal();
+    }
+
+    function toggleLiveFeedFallback() {
+      showToast('Live feed is disabled. Upload screenshots to populate the board.', 'info');
+    }
+
+    /* ==========================================================
+       SHARED HELPERS
+       ========================================================== */
+    function escapeHTML(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (el) { el.classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) { el.classList.add('hidden'); document.body.style.overflow = ''; }
+    }
+
+    function closeAllModals() {
+      document.querySelectorAll('[id$="-modal"]').forEach(el => { el.classList.add('hidden'); });
+      document.body.style.overflow = '';
+    }
+
+    function showToast(message, type) {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600 border-emerald-500',
+        error: 'bg-red-600 border-red-500',
+        info: 'bg-indigo-700 border-indigo-600'
+      };
+      const icons = { success: 'check-circle', error: 'alert-circle', info: 'info' };
+      toast.className = `toast-enter pointer-events-auto ${colors[type] || colors.info} text-white px-4 py-3 rounded-xl shadow-lg border flex items-start gap-2.5 text-sm font-semibold`;
+      toast.innerHTML = `<i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 mt-0.5 shrink-0"></i><span class="flex-1">${escapeHTML(message)}</span>`;
+      container.appendChild(toast);
+      lucide.createIcons();
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.3s ease';
+        setTimeout(() => toast.remove(), 300);
+      }, 4000);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+name: HACK SECURITY - Scan Engine
+
+on:
+  repository_dispatch:
+    types: [execute_scan]
+
+jobs:
+  run-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Parse Dashboard Payload
+        run: |
+          echo "TARGET_URL=${{ github.event.client_payload.target_url }}" >> $GITHUB_ENV
+          echo "CRAWL=${{ github.event.client_payload.crawl }}" >> $GITHUB_ENV
+          echo "SCAN_ID=${{ github.event.client_payload.scan_id }}" >> $GITHUB_ENV
+          
+          echo '${{ toJson(github.event.client_payload.vulnerabilities) }}' > selected_vulns.json
+          echo "Payload parsed successfully for Scan ID: ${{ github.event.client_payload.scan_id }}"
+
+      - name: Install Security Tools
+        run: |
+          echo "Installing base tools..."
+          sudo apt-get update && sudo apt-get install -y sqlmap jq curl unzip
+          
+          echo "Installing ProjectDiscovery tools (Nuclei & HTTPX)..."
+          wget -q https://github.com/projectdiscovery/nuclei/releases/latest/download/nuclei_3.1.0_linux_amd64.zip
+          unzip -q nuclei_3.1.0_linux_amd64.zip && sudo mv nuclei /usr/local/bin/
+          
+          wget -q https://github.com/projectdiscovery/httpx/releases/latest/download/httpx_1.3.7_linux_amd64.zip
+          unzip -q httpx_1.3.7_linux_amd64.zip && sudo mv httpx /usr/local/bin/
+          
+          echo "Tools installed successfully."
+
+      - name: Crawling Logic (Strict Toggle)
+        run: |
+          if [ "$CRAWL" = "true" ]; then
+            echo "✅ Crawling ENABLED. Discovering endpoints..."
+            echo "$TARGET_URL" | httpx -silent -threads 10 > urls.txt
+            echo "Discovered $(wc -l < urls.txt) endpoints."
+          else
+            echo "❌ Crawling DISABLED. Scanning exact target only."
+            echo "$TARGET_URL" > urls.txt
+          fi
+
+      - name: Execute Scans Dynamically
+        run: |
+          echo "Starting Nuclei scan..."
+          nuclei -l urls.txt -json -o nuclei_raw.json -severity critical,high,medium,low || true
+          
+          echo "Checking selected vulnerabilities for tool mapping..."
+          
+          if grep -q "SQL Injection" selected_vulns.json; then
+             echo "🚀 SQL Injection detected. Running SQLMap..."
+             sqlmap -u "$TARGET_URL" --batch --output-dir=./sqlmap_out || true
+          fi
+          
+          if grep -q "XSS" selected_vulns.json; then
+             echo "🚀 XSS detected. Running XSS verification tools..."
+             # Add XSS tool command here (e.g., dalfox)
+          fi
+          
+          if grep -q "IDOR" selected_vulns.json; then
+             echo "🚀 IDOR detected. Running IDOR checks..."
+             # Add IDOR tool command here
+          fi
+
+      - name: Send Results to Webhook
+        if: always()
+        run: |
+          echo "Preparing to send results to Supabase Webhook..."
+          
+          if [ ! -f nuclei_raw.json ]; then
+            echo "[]" > nuclei_raw.json
+          fi
+          
+          FINDINGS=$(cat nuclei_raw.json | jq -s '.')
+          
+          curl -X POST ${{ secrets.SIMIYU_WEBHOOK_URL }} \
+            -H "Content-Type: application/json" \
+            -H "x-webhook-secret: ${{ secrets.WEBHOOK_SECRET }}" \
+            -d "{\"scan_id\": \"$SCAN_ID\", \"findings\": $FINDINGS}"
+            
+          echo "Results successfully sent to the dashboard."

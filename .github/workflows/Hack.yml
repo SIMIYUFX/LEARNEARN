@@ -1,0 +1,172 @@
+name: HACKER - Automated Pentesting Engine
+
+on:
+  repository_dispatch:
+    types: [execute_scan]
+
+permissions:
+  contents: read
+
+jobs:
+  run-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Parse Dashboard Payload
+        env:
+          TARGET_URL: ${{ github.event.client_payload.target_url }}
+          CRAWL: ${{ github.event.client_payload.crawl }}
+          SCAN_ID: ${{ github.event.client_payload.scan_id }}
+          SELECTED_VULNS_JSON: ${{ toJson(github.event.client_payload.vulnerabilities) }}
+          TOOL_CONFIGS_JSON: ${{ toJson(github.event.client_payload.tool_configs) }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${TARGET_URL:-}" ]; then
+            echo "::error::target_url is missing"
+            exit 1
+          fi
+
+          echo "TARGET_URL=${TARGET_URL}" >> "$GITHUB_ENV"
+          echo "CRAWL=${CRAWL:-false}" >> "$GITHUB_ENV"
+          echo "SCAN_ID=${SCAN_ID:-}" >> "$GITHUB_ENV"
+
+          printf '%s' "${SELECTED_VULNS_JSON:-[]}" > selected_vulns.json
+          printf '%s' "${TOOL_CONFIGS_JSON:-{}}" > tool_configs.json
+          echo '[]' > final_findings.json
+
+          echo "Payload parsed for Scan ID: ${SCAN_ID:-unknown}"
+
+      - name: Install Security Tools
+        run: |
+          set -euo pipefail
+
+          echo "Installing base dependencies..."
+          sudo apt-get update
+          sudo apt-get install -y curl unzip jq git python3-pip perl
+
+          echo "Installing Nuclei..."
+          NUCLEI_VERSION="3.1.0"
+          curl --fail --location --show-error --retry 3 \
+            "https://github.com/projectdiscovery/nuclei/releases/download/v${NUCLEI_VERSION}/nuclei_${NUCLEI_VERSION}_linux_amd64.zip" \
+            --output nuclei.zip
+          unzip -q -o nuclei.zip
+          sudo install -m 0755 nuclei /usr/local/bin/nuclei
+          nuclei -version
+
+          echo "Installing HTTPX..."
+          HTTPX_VERSION="1.3.7"
+          curl --fail --location --show-error --retry 3 \
+            "https://github.com/projectdiscovery/httpx/releases/download/v${HTTPX_VERSION}/httpx_${HTTPX_VERSION}_linux_amd64.zip" \
+            --output httpx.zip
+          unzip -q -o httpx.zip
+          sudo install -m 0755 httpx /usr/local/bin/httpx
+          httpx -version
+
+      - name: Crawling Logic
+        run: |
+          set -euo pipefail
+
+          if [ "${CRAWL:-false}" = "true" ]; then
+            echo "Crawling enabled."
+            echo "${TARGET_URL}" | httpx -silent -threads 10 > urls.txt
+          else
+            echo "Crawling disabled."
+            printf '%s\n' "${TARGET_URL}" > urls.txt
+          fi
+
+          test -s urls.txt
+
+      - name: Execute Detection Tools
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+
+          echo "Starting dynamic scan..."
+
+          if grep -qi "bac" selected_vulns.json; then
+            echo "Running Nuclei BAC check..."
+            nuclei -l urls.txt -tags bac -jsonl -o nuclei_bac.json || true
+          fi
+
+          if grep -qi "xss" selected_vulns.json; then
+            echo "Running Nuclei XSS check..."
+            nuclei -l urls.txt -tags xss -jsonl -o nuclei_xss.json || true
+          fi
+
+          if grep -qi "info" selected_vulns.json; then
+            echo "Running Nuclei exposure check..."
+            nuclei -l urls.txt -tags exposure -jsonl -o nuclei_info.json || true
+          fi
+
+          if grep -qi "csrf" selected_vulns.json; then
+            echo "Running Nuclei CSRF check..."
+            nuclei -l urls.txt -tags csrf -jsonl -o nuclei_csrf.json || true
+          fi
+
+          if grep -qi "ssrf" selected_vulns.json; then
+            echo "Running Nuclei SSRF check..."
+            nuclei -l urls.txt -tags ssrf -jsonl -o nuclei_ssrf.json || true
+          fi
+
+          if grep -Eqi "redirect|traversal|cors" selected_vulns.json; then
+            echo "Running miscellaneous Nuclei checks..."
+            nuclei -l urls.txt -tags redirect,traversal,cors -jsonl -o nuclei_misc.json || true
+          fi
+
+          if grep -qi "sqli" selected_vulns.json; then
+            echo "Running Nuclei SQLi check..."
+            nuclei -l urls.txt -tags sqli -jsonl -o nuclei_sqli.json || true
+          fi
+
+      - name: Aggregate Findings
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+
+          echo '[]' > final_findings.json
+          : > findings.ndjson
+
+          shopt -s nullglob
+          for file in nuclei_*.json; do
+            if [ -s "$file" ]; then
+              jq -c '.[]?' "$file" >> findings.ndjson 2>/dev/null || true
+            fi
+          done
+
+          if [ -s findings.ndjson ]; then
+            jq -s '.' findings.ndjson > final_findings.json
+          fi
+
+          jq -e 'type == "array"' final_findings.json >/dev/null
+
+      - name: Send Results to Webhook
+        if: ${{ always() }}
+        env:
+          SIMIYU_WEBHOOK_URL: ${{ secrets.SIMIYU_WEBHOOK_URL }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${SIMIYU_WEBHOOK_URL:-}" ]; then
+            echo "::warning::SIMIYU_WEBHOOK_URL secret is not configured"
+            exit 0
+          fi
+
+          [ -f final_findings.json ] || echo '[]' > final_findings.json
+          FINDINGS=$(jq -c '.' final_findings.json)
+
+          curl --fail --show-error --location --retry 3 \
+            --header "Content-Type: application/json" \
+            --header "x-webhook-secret: ${WEBHOOK_SECRET:-}" \
+            --data "$(jq -n \
+              --arg scan_id "${SCAN_ID:-}" \
+              --argjson findings "$FINDINGS" \
+              '{scan_id: $scan_id, findings: $findings}')" \
+            "$SIMIYU_WEBHOOK_URL"
+
+          echo "Results successfully sent to the dashboard."

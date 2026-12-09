@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HACKER - Security Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { background-color: #0B0F19; color: #9CA3AF; font-family: 'Inter', sans-serif; }
+        .glass-panel { background: rgba(17, 24, 39, 0.85); backdrop-filter: blur(10px); border: 1px solid #1F2937; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0B0F19; }
+        ::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+        .hacker-bg {
+            background-image: url('https://cdn-icons-png.flaticon.com/512/2103/2103565.png');
+            background-size: cover;
+            background-position: center;
+            opacity: 0.05;
+            position: absolute;
+            inset: 0;
+            z-index: 0;
+        }
+        @keyframes pulse-border {
+            0%, 100% { border-color: rgba(249, 115, 22, 0.4); }
+            50% { border-color: rgba(249, 115, 22, 0.9); }
+        }
+        .scanning-card { animation: pulse-border 2s infinite; }
+    </style>
+</head>
+<body class="h-screen overflow-hidden">
+
+    <!-- LOGIN SCREEN -->
+    <div id="loginScreen" class="fixed inset-0 bg-[#1a1c23] flex items-center justify-center z-50">
+        <div class="hacker-bg"></div>
+        <div class="relative z-10 w-full max-w-md p-8 bg-[#111827]/90 backdrop-blur-md border border-gray-700 rounded-2xl shadow-2xl">
+            <div class="flex flex-col items-center mb-8">
+                <div class="bg-orange-500 p-3 rounded-xl mb-4 shadow-lg shadow-orange-500/30">
+                    <i class="fa-solid fa-shield-halved text-white text-3xl"></i>
+                </div>
+                <h1 class="text-2xl font-bold text-white tracking-wider">HACKER</h1>
+                <p class="text-gray-400 text-sm mt-2 text-center" id="authSubtitle">Authorized Access Only</p>
+            </div>
+            <form id="authForm" class="space-y-5" onsubmit="handleAuth(event)">
+                <div id="inviteCodeGroup" class="hidden">
+                    <label class="block text-xs font-medium text-gray-400 mb-1">Invite Code</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-key absolute left-3 top-3 text-gray-500"></i>
+                        <input type="text" id="inviteCode" placeholder="SEC-INVITE-XXXX" class="w-full bg-[#0B0F19] border border-gray-700 text-white rounded-lg py-2 pl-10 pr-4 focus:outline-none focus:border-orange-500 transition-colors">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-400 mb-1">Email</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-envelope absolute left-3 top-3 text-gray-500"></i>
+                        <input type="email" id="email" required placeholder="admin@hacker.com" class="w-full bg-[#0B0F19] border border-gray-700 text-white rounded-lg py-2 pl-10 pr-4 focus:outline-none focus:border-orange-500 transition-colors">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-400 mb-1">Password</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-lock absolute left-3 top-3 text-gray-500"></i>
+                        <input type="password" id="password" required placeholder="••••••••" class="w-full bg-[#0B0F19] border border-gray-700 text-white rounded-lg py-2 pl-10 pr-4 focus:outline-none focus:border-orange-500 transition-colors">
+                    </div>
+                </div>
+                <button type="submit" id="authBtn" class="w-full bg-orange-500 hover:bg-orange-600 text-white font-semibold py-2.5 rounded-lg transition-all shadow-lg shadow-orange-500/20 mt-4">
+                    Access Dashboard
+                </button>
+            </form>
+            <div class="mt-6 text-center">
+                <button onclick="toggleAuthMode()" class="text-xs text-gray-400 hover:text-orange-400 transition-colors" id="toggleAuthText">
+                    Have an invite code? Register here.
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- DASHBOARD -->
+    <div id="dashboardScreen" class="hidden flex h-screen overflow-hidden">
+        <aside class="w-64 glass-panel border-r border-gray-800 flex flex-col h-full z-20 shrink-0">
+            <div class="p-6 flex items-center gap-3 border-b border-gray-800">
+                <div class="bg-orange-500 p-2 rounded-lg shadow-lg shadow-orange-500/30">
+                    <i class="fa-solid fa-shield-halved text-white text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-white font-bold text-lg leading-tight">HACKER<br><span class="text-orange-500">SECURITY</span></h1>
+                </div>
+            </div>
+            <nav class="flex-1 px-4 py-6 space-y-1 overflow-y-auto">
+                <div class="flex items-center gap-3 px-4 py-2.5 rounded-lg bg-orange-500 text-white font-medium shadow-lg shadow-orange-500/20 cursor-pointer">
+                    <i class="fa-solid fa-chart-line"></i><span class="text-sm">Dashboard</span>
+                </div>
+                <div onclick="openScanModal()" class="flex items-center gap-3 px-4 py-2.5 rounded-lg hover:bg-gray-800/50 text-gray-400 hover:text-white cursor-pointer transition-colors">
+                    <i class="fa-solid fa-radar"></i><span class="text-sm">New Scan / Queue</span>
+                </div>
+                <div onclick="openToolsModal()" class="flex items-center gap-3 px-4 py-2.5 rounded-lg hover:bg-gray-800/50 text-gray-400 hover:text-white cursor-pointer transition-colors">
+                    <i class="fa-solid fa-wrench"></i><span class="text-sm">Manage Tools</span>
+                </div>
+                <div onclick="openScriptsModal()" class="flex items-center gap-3 px-4 py-2.5 rounded-lg hover:bg-gray-800/50 text-gray-400 hover:text-white cursor-pointer transition-colors">
+                    <i class="fa-solid fa-terminal"></i><span class="text-sm">Custom Scripts</span>
+                </div>
+                <div onclick="openHistoryModal()" class="flex items-center gap-3 px-4 py-2.5 rounded-lg hover:bg-gray-800/50 text-gray-400 hover:text-white cursor-pointer transition-colors">
+                    <i class="fa-solid fa-clock-rotate-left"></i><span class="text-sm">Scan History</span>
+                </div>
+                <div onclick="openSettingsModal()" class="flex items-center gap-3 px-4 py-2.5 rounded-lg hover:bg-gray-800/50 text-gray-400 hover:text-white cursor-pointer transition-colors">
+                    <i class="fa-solid fa-gear"></i><span class="text-sm">Account Settings</span>
+                </div>
+            </nav>
+            <div class="p-4 border-t border-gray-800">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <img src="https://i.pravatar.cc/150?img=11" class="w-10 h-10 rounded-full border-2 border-gray-600">
+                        <div>
+                            <p class="text-sm font-semibold text-white" id="user-display-name">User</p>
+                            <p class="text-xs text-green-400 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-green-500"></span> Online</p>
+                        </div>
+                    </div>
+                    <i onclick="handleLogout()" class="fa-solid fa-arrow-right-from-bracket text-gray-500 hover:text-white cursor-pointer" title="Logout"></i>
+                </div>
+            </div>
+        </aside>
+
+        <main class="flex-1 flex flex-col min-w-0">
+            <header class="h-16 glass-panel border-b border-gray-800 flex items-center justify-between px-6 z-10 shrink-0">
+                <div class="flex items-center gap-4">
+                    <h2 class="text-xl font-semibold text-white">HACKER Dashboard</h2>
+                    <button onclick="openScanModal()" class="bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-2 transition-colors shadow-lg shadow-orange-500/20">
+                        <i class="fa-solid fa-plus"></i> New Scan
+                    </button>
+                </div>
+                <div class="flex items-center gap-4 text-sm">
+                    <button onclick="refreshDashboard()" class="text-gray-400 hover:text-white text-xs flex items-center gap-1.5 bg-gray-800/70 px-3 py-1.5 rounded-lg border border-gray-700">
+                        <i class="fa-solid fa-rotate" id="refreshIcon"></i> Sync
+                    </button>
+                    <span class="flex items-center gap-2 text-green-400 bg-green-900/20 px-3 py-1 rounded-full border border-green-800/50 text-xs font-medium">
+                        <i class="fa-solid fa-circle-check"></i> Engine Ready
+                    </span>
+                    <span class="hidden md:flex items-center gap-2 text-gray-400 text-xs"><i class="fa-regular fa-calendar"></i> <span id="currentDate"></span></span>
+                </div>
+            </header>
+
+            <div class="p-6 overflow-y-auto flex-1 space-y-6">
+                <!-- TOP STATS -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="p-5 rounded-xl border border-red-500/20 bg-red-500/10 flex items-center justify-between">
+                        <div><p class="text-3xl font-bold text-white" id="stat-critical">0</p><p class="text-xs text-gray-400 mt-1 font-medium">Critical Findings</p></div>
+                        <i class="fa-solid fa-shield-virus text-red-500 text-3xl opacity-90"></i>
+                    </div>
+                    <div class="p-5 rounded-xl border border-orange-500/20 bg-orange-500/10 flex items-center justify-between">
+                        <div><p class="text-3xl font-bold text-white" id="stat-medium">0</p><p class="text-xs text-gray-400 mt-1 font-medium">Medium Findings</p></div>
+                        <i class="fa-solid fa-triangle-exclamation text-orange-500 text-3xl opacity-90"></i>
+                    </div>
+                    <div class="p-5 rounded-xl border border-blue-500/20 bg-blue-500/10 flex items-center justify-between">
+                        <div><p class="text-3xl font-bold text-white" id="stat-low">0</p><p class="text-xs text-gray-400 mt-1 font-medium">Low Findings</p></div>
+                        <i class="fa-solid fa-circle-info text-blue-500 text-3xl opacity-90"></i>
+                    </div>
+                    <div class="p-5 rounded-xl border border-green-500/20 bg-green-500/10 flex items-center justify-between">
+                        <div><p class="text-3xl font-bold text-white" id="stat-total-scans">0</p><p class="text-xs text-gray-400 mt-1 font-medium">Total Scans</p></div>
+                        <i class="fa-solid fa-database text-green-500 text-3xl opacity-90"></i>
+                    </div>
+                </div>
+
+                <!-- LIVE SCAN PROGRESS & URL QUEUE PANEL -->
+                <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+                    <!-- Active & Recent Scans with Progress Bars -->
+                    <div class="xl:col-span-2 glass-panel rounded-xl p-5 flex flex-col">
+                        <div class="flex justify-between items-center mb-4">
+                            <div>
+                                <h3 class="text-white font-semibold flex items-center gap-2">
+                                    <i class="fa-solid fa-bars-progress text-orange-500"></i> Active & Live Scan Progress
+                                </h3>
+                                <p class="text-xs text-gray-400 mt-0.5">Real-time completion percentage and vulnerability module status per scan</p>
+                            </div>
+                            <span id="active-scans-badge" class="text-xs bg-orange-500/20 text-orange-400 px-2.5 py-1 rounded-full border border-orange-500/30 font-medium">
+                                0 Active
+                            </span>
+                        </div>
+                        
+                        <div id="live-scans-container" class="space-y-4 max-h-[420px] overflow-y-auto pr-1">
+                            <div class="text-center py-10 text-gray-500 text-sm border border-dashed border-gray-800 rounded-xl">
+                                No scans recorded yet. Click <span class="text-orange-400 font-semibold">New Scan</span> to start.
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Sequential URL Scan Queue -->
+                    <div class="glass-panel rounded-xl p-5 flex flex-col justify-between">
+                        <div>
+                            <div class="flex justify-between items-center mb-3">
+                                <h3 class="text-white font-semibold flex items-center gap-2">
+                                    <i class="fa-solid fa-list-ol text-orange-500"></i> Target URL Queue
+                                </h3>
+                                <span id="queue-count-badge" class="text-xs bg-gray-800 text-gray-300 px-2.5 py-1 rounded-full border border-gray-700 font-medium">
+                                    0 Queued
+                                </span>
+                            </div>
+                            <p class="text-xs text-gray-400 mb-4">Targets execute sequentially. When the active scan finishes, the next URL triggers automatically.</p>
+                            
+                            <div id="dashboard-queue-list" class="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
+                                <div class="text-center py-8 text-gray-500 text-xs border border-dashed border-gray-800 rounded-lg">
+                                    Queue is empty. Add multiple URLs in New Scan.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="pt-4 mt-4 border-t border-gray-800 flex items-center justify-between gap-2">
+                            <button onclick="processNextInQueue(true)" id="forceNextBtn" class="flex-1 bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-medium py-2 px-3 rounded-lg border border-gray-700 transition-colors">
+                                <i class="fa-solid fa-forward-step mr-1 text-orange-400"></i> Run Next Now
+                            </button>
+                            <button onclick="clearCompletedOrAllQueue()" class="bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-medium py-2 px-3 rounded-lg border border-red-500/20 transition-colors" title="Clear Queue">
+                                <i class="fa-solid fa-trash"></i> Clear
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CHART & LATEST FINDINGS -->
+                <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+                    <div class="xl:col-span-2 glass-panel rounded-xl p-5 h-[320px] flex flex-col">
+                        <h3 class="text-white font-semibold mb-4"><i class="fa-solid fa-chart-area text-orange-500"></i> Scan Activity (Last 7 Days)</h3>
+                        <div class="flex-1 relative"><canvas id="scanChart"></canvas></div>
+                    </div>
+                    <div class="glass-panel rounded-xl p-5 h-[320px] flex flex-col">
+                        <div class="flex justify-between items-center mb-3">
+                            <h3 class="text-white font-semibold"><i class="fa-solid fa-bug text-orange-500"></i> Recent Findings</h3>
+                            <span class="text-xs text-gray-400" id="total-findings-label">0 Total</span>
+                        </div>
+                        <div id="recent-findings-list" class="space-y-2 overflow-y-auto flex-1 pr-1">
+                            <p class="text-xs text-gray-500 text-center py-8">No vulnerabilities reported yet.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- NEW SCAN & MULTI-URL QUEUE MODAL -->
+    <div id="scanModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-[#111827] border border-gray-700 rounded-xl p-6 w-full max-w-5xl shadow-2xl max-h-[92vh] flex flex-col">
+            <div class="flex justify-between items-center pb-4 border-b border-gray-800 shrink-0">
+                <div>
+                    <h3 class="text-white text-lg font-bold">Configure Multi-Target Scan Queue</h3>
+                    <p class="text-xs text-gray-400">Add one or multiple URLs, select multiple vulnerabilities, and assign custom scripts per vulnerability.</p>
+                </div>
+                <button onclick="closeScanModal()" class="text-gray-400 hover:text-white text-lg"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="overflow-y-auto flex-1 py-4 space-y-5 pr-1">
+                <!-- STEP 1: MULTIPLE TARGET URLS -->
+                <div class="bg-[#0B0F19] border border-gray-800 rounded-xl p-4 space-y-3">
+                    <div class="flex justify-between items-center">
+                        <label class="text-xs font-semibold text-orange-400 uppercase tracking-wider">1. Target URLs (Add as many as needed)</label>
+                        <span class="text-xs text-gray-400" id="modal-url-count">0 URLs added</span>
+                    </div>
+                    
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input type="text" id="singleUrlInput" onkeydown="if(event.key==='Enter'){event.preventDefault(); addUrlToDraft();}" placeholder="https://target.com/api/v1 (Press Enter or click Add)" class="flex-1 bg-[#111827] border border-gray-700 text-white rounded-lg p-2.5 text-sm focus:border-orange-500 outline-none">
+                        <button type="button" onclick="addUrlToDraft()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0">
+                            <i class="fa-solid fa-plus"></i> Add URL
+                        </button>
+                        <button type="button" onclick="toggleBulkPaste()" class="bg-gray-800 hover:bg-gray-700 text-gray-300 px-3 py-2.5 rounded-lg text-xs font-medium border border-gray-700 shrink-0">
+                            <i class="fa-solid fa-paste"></i> Bulk Paste
+                        </button>
+                    </div>
+
+                    <!-- Optional Bulk Paste Area -->
+                    <div id="bulkPasteBox" class="hidden space-y-2 pt-1">
+                        <textarea id="bulkUrlsTextarea" rows="3" placeholder="Paste multiple URLs (one per line)&#10;https://site1.com&#10;https://site2.com" class="w-full bg-[#111827] border border-gray-700 text-white rounded-lg p-2.5 text-xs font-mono focus:border-orange-500 outline-none"></textarea>
+                        <div class="flex justify-end">
+                            <button type="button" onclick="importBulkUrls()" class="bg-orange-500 hover:bg-orange-600 text-white px-3 py-1.5 rounded text-xs font-medium">Add All Lines</button>
+                        </div>
+                    </div>
+
+                    <!-- Draft URLs Pills/List -->
+                    <div id="draft-urls-list" class="flex flex-wrap gap-2 pt-1">
+                        <span class="text-xs text-gray-500 italic">No URLs added yet. Add at least one URL above.</span>
+                    </div>
+                </div>
+
+                <!-- STEP 2: SELECT MULTIPLE VULNERABILITIES & CUSTOM SCRIPTS PER VULN -->
+                <div class="bg-[#0B0F19] border border-gray-800 rounded-xl p-4 space-y-3">
+                    <div class="flex flex-wrap justify-between items-center gap-2">
+                        <div>
+                            <label class="text-xs font-semibold text-orange-400 uppercase tracking-wider">2. Select Vulnerabilities & Assign Scripts</label>
+                            <p class="text-[11px] text-gray-400 mt-0.5">Select any combination of vulnerabilities. Attach custom scripts to any selected vulnerability.</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button type="button" onclick="selectAllVulns(true)" class="text-xs text-gray-300 hover:text-white bg-gray-800 px-2.5 py-1 rounded border border-gray-700">Select All</button>
+                            <button type="button" onclick="selectAllVulns(false)" class="text-xs text-gray-400 hover:text-white bg-gray-800 px-2.5 py-1 rounded border border-gray-700">Clear</button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm text-gray-300" id="vuln-list"></div>
+                </div>
+
+                <!-- STEP 3: ATTACHED SCRIPTS CONFIGURATION FOR THIS SCAN -->
+                <div id="tool-config-alerts" class="hidden bg-[#0B0F19] border border-orange-500/30 p-4 rounded-xl space-y-3">
+                    <div class="flex justify-between items-center">
+                        <p class="text-xs font-semibold text-orange-400 uppercase tracking-wider">
+                            <i class="fa-solid fa-code mr-1"></i> 3. Custom Scripts Assigned to Selected Vulnerabilities
+                        </p>
+                        <span class="text-[11px] text-gray-400">Each vulnerability can use its own script</span>
+                    </div>
+                    <div id="tool-inputs" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+                </div>
+
+                <!-- STEP 4: OPTIONS -->
+                <div class="bg-orange-500/10 border border-orange-500/30 p-3 rounded-xl flex items-center justify-between">
+                    <label class="flex items-center gap-3 cursor-pointer">
+                        <input type="checkbox" id="crawlToggle" class="w-4 h-4 accent-orange-500">
+                        <div>
+                            <p class="text-sm text-white font-medium">Enable Deep Crawling</p>
+                            <p class="text-xs text-gray-400">Spider endpoints before running selected vulnerability modules</p>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <div class="flex justify-between items-center pt-4 border-t border-gray-800 shrink-0">
+                <span class="text-xs text-gray-400" id="scan-summary-text">0 URLs • 0 Vulnerabilities selected</span>
+                <div class="flex gap-3">
+                    <button onclick="closeScanModal()" class="px-4 py-2 text-sm text-gray-400 hover:text-white">Cancel</button>
+                    <button onclick="enqueueAndStartScans()" class="px-6 py-2 bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold rounded-lg shadow-lg shadow-orange-500/20 flex items-center gap-2">
+                        <i class="fa-solid fa-play"></i> Queue & Start Scan
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- EDIT SCRIPT MODAL -->
+    <div id="editScriptModal" class="fixed inset-0 bg-black/80 backdrop-blur-md hidden items-center justify-center z-[60]">
+        <div class="bg-[#111827] border border-gray-700 rounded-xl p-6 w-full max-w-3xl shadow-2xl">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-white text-lg font-bold" id="editScriptModalTitle">Configure Script</h3>
+                <button onclick="closeEditScriptModal()" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <p class="text-xs text-gray-400 mb-4">Customize headers, API keys, tokens, or payloads for this vulnerability module.</p>
+            <textarea id="editScriptContent" rows="15" class="w-full bg-[#0B0F19] border border-gray-700 text-green-400 font-mono text-xs rounded p-3 focus:border-orange-500 outline-none mb-4"></textarea>
+            <div class="flex justify-end gap-3">
+                <button onclick="closeEditScriptModal()" class="px-4 py-2 text-sm text-gray-400 hover:text-white">Close</button>
+                <button onclick="applyScriptConfig()" class="px-6 py-2 bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium rounded-lg">Save Config for Run</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CUSTOM SCRIPTS MANAGER -->
+    <div id="scriptsModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50">
+        <div class="bg-[#111827] border border-gray-700 rounded-xl p-6 w-full max-w-4xl shadow-2xl">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-white text-lg font-bold">Custom Scripts Manager</h3>
+                <button onclick="closeScriptsModal()" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="col-span-1 border-r border-gray-800 pr-4 space-y-2 max-h-[60vh] overflow-y-auto">
+                    <p class="text-xs font-semibold text-orange-500 uppercase tracking-wider mb-2">My Scripts</p>
+                    <div id="saved-scripts-list" class="space-y-2"></div>
+                </div>
+
+                <div class="col-span-2 space-y-3">
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">GitHub Raw Link (to pull script)</label>
+                        <div class="flex gap-2">
+                            <input type="text" id="scriptGithubUrl" placeholder="https://raw.githubusercontent.com/..." class="flex-1 bg-[#0B0F19] border border-gray-700 text-white rounded p-2 text-sm focus:border-orange-500 outline-none">
+                            <button onclick="fetchScriptFromGitHub()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded text-sm">Fetch</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">Script Name</label>
+                        <input type="text" id="scriptName" placeholder="e.g., IDOR_Verifier" class="w-full bg-[#0B0F19] border border-gray-700 text-white rounded p-2 text-sm focus:border-orange-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">Python Code</label>
+                        <textarea id="scriptContent" rows="10" class="w-full bg-[#0B0F19] border border-gray-700 text-green-400 font-mono text-xs rounded p-2 focus:border-orange-500 outline-none"></textarea>
+                    </div>
+                    <button onclick="saveCustomScript()" class="w-full bg-orange-500 hover:bg-orange-600 text-white font-medium py-2 rounded text-sm transition-colors">
+                        <i class="fa-solid fa-floppy-disk"></i> Save Script
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MANAGE TOOLS MODAL -->
+    <div id="toolsModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50">
+        <div class="bg-[#111827] border border-gray-700 rounded-xl p-6 w-full max-w-2xl shadow-2xl">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-white text-lg font-bold">Manage Security Tools</h3>
+                <button onclick="closeToolsModal()" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            
+            <div class="space-y-3 mb-6">
+                <p class="text-xs text-gray-400">Add a new tool to the engine (e.g., Dalfox, SQLMap).</p>
+                <div class="flex gap-2">
+                    <input type="text" id="newToolName" placeholder="Tool Name (e.g., Nuclei)" class="flex-1 bg-[#0B0F19] border border-gray-700 text-white rounded p-2 text-sm focus:border-orange-500 outline-none">
+                    <button onclick="addNewTool()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded text-sm">Add Tool</button>
+                </div>
+            </div>
+
+            <div class="space-y-2 max-h-[40vh] overflow-y-auto">
+                <p class="text-xs font-semibold text-orange-500 uppercase tracking-wider mb-2">Available Tools in Engine</p>
+                <div id="tools-list" class="space-y-2"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCAN HISTORY MODAL -->
+    <div id="historyModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50">
+        <div class="bg-[#111827] border border-gray-700 rounded-xl p-6 w-full max-w-3xl shadow-2xl">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-white text-lg font-bold">Scan History</h3>
+                <button onclick="closeHistoryModal()" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="space-y-2 max-h-[60vh] overflow-y-auto" id="history-list"></div>
+        </div>
+    </div>
+
+    <!-- ACCOUNT SETTINGS MODAL -->
+    <div id="settingsModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50">
+        <div class="bg-[#111827] border border-gray-700 rounded-xl p-6 w-full max-w-md shadow-2xl">
+            <h3 class="text-white text-lg font-bold mb-4">Account Settings</h3>
+            
+            <div class="space-y-4">
+                <div class="border-b border-gray-800 pb-4">
+                    <p class="text-xs font-semibold text-orange-500 uppercase tracking-wider mb-2">Authentication</p>
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">Update Email</label>
+                        <input type="email" id="newEmail" placeholder="new@email.com" class="w-full bg-[#0B0F19] border border-gray-700 text-white rounded-lg p-2.5 focus:border-orange-500 outline-none">
+                    </div>
+                    <div class="mt-2">
+                        <label class="block text-xs text-gray-400 mb-1">Update Password</label>
+                        <input type="password" id="newPassword" placeholder="••••••••" class="w-full bg-[#0B0F19] border border-gray-700 text-white rounded-lg p-2.5 focus:border-orange-500 outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <p class="text-xs font-semibold text-orange-500 uppercase tracking-wider mb-2">GitHub Integration</p>
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">GitHub Username</label>
+                        <input type="text" id="ghUsername" class="w-full bg-[#0B0F19] border border-gray-700 text-white rounded-lg p-2.5 focus:border-orange-500 outline-none">
+                    </div>
+                    <div class="mt-2">
+                        <label class="block text-xs text-gray-400 mb-1">Personal Access Token (PAT)</label>
+                        <input type="password" id="ghPat" class="w-full bg-[#0B0F19] border border-gray-700 text-white rounded-lg p-2.5 focus:border-orange-500 outline-none">
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-3 mt-6">
+                <button onclick="closeSettingsModal()" class="px-4 py-2 text-sm text-gray-400 hover:text-white">Cancel</button>
+                <button onclick="saveSettings()" class="px-6 py-2 bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium rounded-lg">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const SUPABASE_URL = 'https://xfbyyywxzmebjyfpxapx.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_4xs625OHywtAuYsyuuEcUQ_HEUZrhxT';
+        const { createClient } = supabase;
+        const supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        let isLoginMode = true;
+        let chartInstance = null;
+        let savedScriptsCache = [];
+        let savedToolsCache = [];
+        let activeEditScriptId = null;
+        let currentUser = null;
+        let pollingInterval = null;
+
+        // Multi-URL Draft & Persistent Queue State
+        let draftUrls = [];
+        let scanQueue = []; // Array of queued scan jobs
+        let activeScanPoller = null;
+
+        const VULN_MATRIX = [
+            { id: 'idor', name: 'IDOR', requiresConfig: true },
+            { id: 'bac', name: 'Broken Access Control', requiresConfig: true },
+            { id: 'xss', name: 'XSS', requiresConfig: false },
+            { id: 'info', name: 'Information Disclosure', requiresConfig: false },
+            { id: 'auth', name: 'Authentication Bypass', requiresConfig: true },
+            { id: 'priv', name: 'Privilege Escalation', requiresConfig: true },
+            { id: 'logic', name: 'Business Logic', requiresConfig: true },
+            { id: 'csrf', name: 'CSRF', requiresConfig: true },
+            { id: 'sqli', name: 'SQL Injection', requiresConfig: false },
+            { id: 'ssrf', name: 'SSRF', requiresConfig: false },
+            { id: 'redirect', name: 'Open Redirect', requiresConfig: true },
+            { id: 'traversal', name: 'Path Traversal', requiresConfig: false },
+            { id: 'race', name: 'Race Condition', requiresConfig: true },
+            { id: 'rate', name: 'Rate Limit Bypass', requiresConfig: true },
+            { id: 'ato', name: 'Account Takeover', requiresConfig: true },
+            { id: 'reset', name: 'Password Reset', requiresConfig: true },
+            { id: 'upload', name: 'File Upload', requiresConfig: true },
+            { id: 'mass', name: 'Mass Assignment', requiresConfig: true },
+            { id: 'cors', name: 'CORS Misconfiguration', requiresConfig: false },
+            { id: 'session', name: 'Session Management', requiresConfig: true }
+        ];
+
+        function toggleAuthMode() {
+            isLoginMode = !isLoginMode;
+            document.getElementById('authSubtitle').innerText = isLoginMode ? 'Authorized Access Only' : 'Enter your invite code to register';
+            document.getElementById('authBtn').innerText = isLoginMode ? 'Access Dashboard' : 'Create Account';
+            document.getElementById('toggleAuthText').innerText = isLoginMode ? 'Have an invite code? Register here.' : 'Already registered? Login here.';
+            document.getElementById('inviteCodeGroup').classList.toggle('hidden', isLoginMode);
+        }
+
+        async function handleAuth(e) {
+            e.preventDefault();
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const inviteCode = document.getElementById('inviteCode').value;
+            const btn = document.getElementById('authBtn');
+            btn.innerText = 'Processing...';
+
+            try {
+                if (isLoginMode) {
+                    const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+                    if (error) throw error;
+                    checkSession();
+                } else {
+                    if (!inviteCode) throw new Error("Invite code is required.");
+                    const { data: codeData, error: codeError } = await supabaseClient.from('invite_codes').select('*').eq('code', inviteCode).eq('used', false).single();
+                    if (codeError || !codeData) throw new Error("Invalid or expired invite code.");
+                    const { data, error } = await supabaseClient.auth.signUp({ email, password });
+                    if (error) throw error;
+                    await supabaseClient.from('invite_codes').update({ used: true }).eq('id', codeData.id);
+                    alert("Account created! Please log in.");
+                    toggleAuthMode();
+                }
+            } catch (error) {
+                alert(error.message);
+            } finally {
+                btn.innerText = isLoginMode ? 'Access Dashboard' : 'Create Account';
+            }
+        }
+
+        async function handleLogout() {
+            if (pollingInterval) clearInterval(pollingInterval);
+            await supabaseClient.auth.signOut();
+            checkSession();
+        }
+
+        async function checkSession() {
+            const { data: { session } } = await supabaseClient.auth.getSession();
+            if (session) {
+                currentUser = session.user;
+                document.getElementById('loginScreen').classList.add('hidden');
+                document.getElementById('dashboardScreen').classList.remove('hidden');
+                document.getElementById('dashboardScreen').classList.add('flex');
+                document.getElementById('currentDate').innerText = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+                document.getElementById('user-display-name').innerText = currentUser.email.split('@')[0];
+                
+                loadQueueFromStorage();
+                renderDashboardQueue();
+
+                await loadSavedScripts();
+                await loadSavedTools();
+                await loadDashboardData();
+                startRealtimeSync();
+            } else {
+                currentUser = null;
+                document.getElementById('loginScreen').classList.remove('hidden');
+                document.getElementById('dashboardScreen').classList.add('hidden');
+                document.getElementById('dashboardScreen').classList.remove('flex');
+            }
+        }
+
+        function startRealtimeSync() {
+            if (pollingInterval) clearInterval(pollingInterval);
+            pollingInterval = setInterval(async () => {
+                if (currentUser) {
+                    await loadDashboardData(true);
+                }
+            }, 5000);
+        }
+
+        async function refreshDashboard() {
+            const icon = document.getElementById('refreshIcon');
+            icon.classList.add('fa-spin');
+            await loadDashboardData();
+            setTimeout(() => icon.classList.remove('fa-spin'), 500);
+        }
+
+        // --- QUEUE STORAGE & MANAGEMENT ---
+        function getQueueStorageKey() {
+            return currentUser ? `hacker_scan_queue_${currentUser.id}` : 'hacker_scan_queue_guest';
+        }
+
+        function loadQueueFromStorage() {
+            try {
+                const raw = localStorage.getItem(getQueueStorageKey());
+                scanQueue = raw ? JSON.parse(raw) : [];
+            } catch (e) {
+                scanQueue = [];
+            }
+        }
+
+        function saveQueueToStorage() {
+            localStorage.setItem(getQueueStorageKey(), JSON.stringify(scanQueue));
+            renderDashboardQueue();
+        }
+
+        function removeQueuedItem(queueId) {
+            scanQueue = scanQueue.filter(item => item.queueId !== queueId);
+            saveQueueToStorage();
+        }
+
+        function clearCompletedOrAllQueue() {
+            if (scanQueue.length === 0) return;
+            if (!confirm("Remove all pending URLs from the queue?")) return;
+            scanQueue = [];
+            saveQueueToStorage();
+        }
+
+        function renderDashboardQueue() {
+            const container = document.getElementById('dashboard-queue-list');
+            const badge = document.getElementById('queue-count-badge');
+            badge.innerText = `${scanQueue.length} Queued`;
+
+            if (scanQueue.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8 text-gray-500 text-xs border border-dashed border-gray-800 rounded-lg">
+                        Queue is empty. Add multiple URLs in New Scan.
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = scanQueue.map((item, idx) => {
+                const vulnLabels = item.vulnerabilities.map(v => v.toUpperCase()).join(', ');
+                const scriptCount = Object.keys(item.customScripts || {}).length;
+                return `
+                    <div class="p-3 bg-[#0B0F19] border border-gray-800 rounded-lg flex items-start justify-between gap-2 group hover:border-gray-700 transition-colors">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2">
+                                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-400">#${idx + 1}</span>
+                                <p class="text-xs font-semibold text-white truncate" title="${item.targetUrl}">${item.targetUrl}</p>
+                            </div>
+                            <p class="text-[11px] text-gray-400 mt-1 truncate" title="${vulnLabels}">
+                                <i class="fa-solid fa-bug text-gray-500 mr-1"></i>${item.vulnerabilities.length} Vulns: ${vulnLabels}
+                            </p>
+                            ${scriptCount > 0 ? `<p class="text-[10px] text-indigo-400 mt-0.5"><i class="fa-solid fa-code mr-1"></i>${scriptCount} custom script(s) attached</p>` : ''}
+                        </div>
+                        <button onclick="removeQueuedItem('${item.queueId}')" class="text-gray-500 hover:text-red-400 p-1.5 rounded transition-colors shrink-0" title="Remove from Queue">
+                            <i class="fa-solid fa-trash-can text-xs"></i>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // --- DATA LOADING & DASHBOARD RENDERING ---
+        async function loadSavedScripts() {
+            const { data: scripts } = await supabaseClient.from('custom_scripts').select('*').eq('created_by', currentUser.id);
+            savedScriptsCache = scripts || [];
+            const listContainer = document.getElementById('saved-scripts-list');
+            listContainer.innerHTML = '';
+            if (savedScriptsCache.length === 0) {
+                listContainer.innerHTML = '<p class="text-xs text-gray-500">No scripts saved.</p>';
+            } else {
+                savedScriptsCache.forEach(script => {
+                    listContainer.innerHTML += `
+                        <div class="p-2 bg-gray-800/50 rounded border border-gray-700 flex justify-between items-center">
+                            <span onclick="loadScriptIntoManager('${script.id}')" class="text-xs font-semibold text-white cursor-pointer hover:text-orange-400 flex-1">${script.name}</span>
+                            <button onclick="deleteScript('${script.id}')" class="text-red-500 hover:text-red-400 px-2"><i class="fa-solid fa-trash text-xs"></i></button>
+                        </div>
+                    `;
+                });
+            }
+        }
+
+        async function loadSavedTools() {
+            const { data: tools } = await supabaseClient.from('tools').select('*');
+            savedToolsCache = tools || [];
+            
+            const listContainer = document.getElementById('tools-list');
+            listContainer.innerHTML = '';
+            if (savedToolsCache.length === 0) {
+                listContainer.innerHTML = '<p class="text-xs text-gray-500">No tools found.</p>';
+            } else {
+                savedToolsCache.forEach(tool => {
+                    listContainer.innerHTML += `
+                        <div class="p-2 bg-gray-800/50 rounded border border-gray-700 flex justify-between items-center">
+                            <span class="text-xs font-semibold text-white">${tool.name}</span>
+                            <button onclick="deleteTool('${tool.id}')" class="text-red-500 hover:text-red-400 px-2"><i class="fa-solid fa-trash text-xs"></i></button>
+                        </div>
+                    `;
+                });
+            }
+        }
+
+        function computeScanProgress(scan) {
+            // Use explicit progress column if backend updates it, otherwise calculate smoothly from status & elapsed time
+            if (typeof scan.progress === 'number' && !isNaN(scan.progress)) {
+                return Math.min(100, Math.max(0, Math.round(scan.progress)));
+            }
+            const status = (scan.status || '').toLowerCase();
+            if (status === 'completed' || status === 'done' || status === 'finished') return 100;
+            if (status === 'failed' || status === 'error') return 100;
+            if (status === 'queued' || status === 'pending') return 5;
+
+            // Running: estimate realistic progress based on created_at so progress bar visibly moves
+            if (scan.created_at) {
+                const elapsedSec = (Date.now() - new Date(scan.created_at).getTime()) / 1000;
+                // Asymptotic curve up to 92% over ~3 minutes until backend marks completed
+                const estimated = Math.min(92, Math.max(12, Math.round(12 + (80 * (1 - Math.exp(-elapsedSec / 65))))));
+                return estimated;
+            }
+            return 25;
+        }
+
+        async function loadDashboardData(isBackground = false) {
+            const { data: userScans } = await supabaseClient
+                .from('scans')
+                .select('*')
+                .eq('triggered_by', currentUser.id)
+                .order('created_at', { ascending: false });
+
+            const scans = userScans || [];
+            const scanIds = scans.map(s => s.id);
+            let allFindings = [];
+
+            if (scanIds.length > 0) {
+                const { data: findings } = await supabaseClient
+                    .from('findings')
+                    .select('*')
+                    .in('scan_id', scanIds)
+                    .order('created_at', { ascending: false });
+                allFindings = findings || [];
+            }
+
+            // Top stat cards
+            document.getElementById('stat-critical').innerText = allFindings.filter(f => (f.severity || '').toLowerCase() === 'critical').length;
+            document.getElementById('stat-medium').innerText = allFindings.filter(f => (f.severity || '').toLowerCase() === 'medium').length;
+            document.getElementById('stat-low').innerText = allFindings.filter(f => (f.severity || '').toLowerCase() === 'low').length;
+            document.getElementById('stat-total-scans').innerText = scans.length;
+
+            // Render Live Progress Bars for Scans
+            renderLiveScanBars(scans, allFindings);
+
+            // Render Recent Findings
+            renderRecentFindings(allFindings, scans);
+
+            // Render 7-Day Activity Chart
+            if (!isBackground || !chartInstance) {
+                renderScanChart(scans);
+            }
+
+            // Auto-advance queue if no scan is currently running and items remain in queue
+            const hasRunningScan = scans.some(s => (s.status || '').toLowerCase() === 'running');
+            if (!hasRunningScan && scanQueue.length > 0) {
+                await processNextInQueue(false);
+            }
+        }
+
+        function renderLiveScanBars(scans, allFindings) {
+            const container = document.getElementById('live-scans-container');
+            const activeBadge = document.getElementById('active-scans-badge');
+
+            const runningScans = scans.filter(s => (s.status || '').toLowerCase() === 'running');
+            activeBadge.innerText = `${runningScans.length} Active`;
+
+            if (scans.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-10 text-gray-500 text-sm border border-dashed border-gray-800 rounded-xl">
+                        No scans recorded yet. Click <span class="text-orange-400 font-semibold">New Scan</span> to start.
+                    </div>
+                `;
+                return;
+            }
+
+            // Show latest 8 scans with full progress bars and module breakdown
+            const visibleScans = scans.slice(0, 8);
+            container.innerHTML = visibleScans.map(scan => {
+                const status = (scan.status || 'running').toLowerCase();
+                const pct = computeScanProgress(scan);
+                const scanFindings = allFindings.filter(f => f.scan_id === scan.id);
+
+                // Parse vulnerabilities list if stored on scan record, else fallback
+                let vulns = [];
+                if (Array.isArray(scan.vulnerabilities)) {
+                    vulns = scan.vulnerabilities;
+                } else if (typeof scan.vulnerabilities === 'string') {
+                    try { vulns = JSON.parse(scan.vulnerabilities); } catch(e) { vulns = scan.vulnerabilities.split(','); }
+                }
+
+                let statusBadge = '';
+                let barColor = 'bg-orange-500';
+                let cardBorder = 'border-gray-800';
+
+                if (status === 'completed' || status === 'done') {
+                    statusBadge = `<span class="text-[11px] bg-green-500/20 text-green-400 px-2 py-0.5 rounded border border-green-500/30 font-medium"><i class="fa-solid fa-check mr-1"></i>Completed</span>`;
+                    barColor = 'bg-green-500';
+                } else if (status === 'failed' || status === 'error') {
+                    statusBadge = `<span class="text-[11px] bg-red-500/20 text-red-400 px-2 py-0.5 rounded border border-red-500/30 font-medium"><i class="fa-solid fa-xmark mr-1"></i>Failed</span>`;
+                    barColor = 'bg-red-500';
+                } else {
+                    statusBadge = `<span class="text-[11px] bg-orange-500/20 text-orange-400 px-2 py-0.5 rounded border border-orange-500/30 font-medium"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Scanning</span>`;
+                    cardBorder = 'border-orange-500/40 scanning-card';
+                }
+
+                // Individual vulnerability module pills showing which vuln is currently being scanned
+                let vulnProgressHtml = '';
+                if (vulns.length > 0) {
+                    const activeIdx = status === 'completed' ? vulns.length : Math.min(vulns.length - 1, Math.floor((pct / 100) * vulns.length));
+                    vulnProgressHtml = `
+                        <div class="flex flex-wrap gap-1.5 mt-3 pt-2.5 border-t border-gray-800/80">
+                            ${vulns.map((vId, idx) => {
+                                const vObj = VULN_MATRIX.find(x => x.id === vId.trim());
+                                const label = vObj ? vObj.name : vId.toUpperCase();
+                                if (status === 'completed' || idx < activeIdx) {
+                                    return `<span class="text-[10px] px-2 py-0.5 rounded bg-green-500/10 text-green-400 border border-green-500/20"><i class="fa-solid fa-check mr-1"></i>${label} (100%)</span>`;
+                                } else if (idx === activeIdx && status === 'running') {
+                                    const subPct = Math.min(99, Math.round(((pct / 100) * vulns.length - activeIdx) * 100));
+                                    return `<span class="text-[10px] px-2 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/40 font-medium"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i>Scanning ${label} (${Math.max(10, subPct)}%)</span>`;
+                                } else {
+                                    return `<span class="text-[10px] px-2 py-0.5 rounded bg-gray-800/80 text-gray-500 border border-gray-700/50">${label} (Pending)</span>`;
+                                }
+                            }).join('')}
+                        </div>
+                    `;
+                }
+
+                return `
+                    <div class="p-4 bg-[#0B0F19] rounded-xl border ${cardBorder} transition-all">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-2">
+                                    <i class="fa-solid fa-globe text-gray-500 text-xs"></i>
+                                    <span class="text-sm font-semibold text-white truncate">${scan.target_url}</span>
+                                </div>
+                                <p class="text-[11px] text-gray-500 mt-0.5">ID: ${scan.id} • Findings: <span class="text-gray-300 font-medium">${scanFindings.length}</span></p>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                ${statusBadge}
+                                <span class="text-sm font-bold text-white w-11 text-right">${pct}%</span>
+                            </div>
+                        </div>
+
+                        <!-- Progress Bar -->
+                        <div class="w-full bg-gray-800 rounded-full h-2.5 overflow-hidden">
+                            <div class="${barColor} h-2.5 rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+                        </div>
+
+                        ${vulnProgressHtml}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderRecentFindings(findings, scans) {
+            const container = document.getElementById('recent-findings-list');
+            document.getElementById('total-findings-label').innerText = `${findings.length} Total`;
+
+            if (findings.length === 0) {
+                container.innerHTML = '<p class="text-xs text-gray-500 text-center py-8">No vulnerabilities reported yet.</p>';
+                return;
+            }
+
+            container.innerHTML = findings.slice(0, 10).map(f => {
+                const sev = (f.severity || 'low').toLowerCase();
+                const sevColor = sev === 'critical' ? 'text-red-400 bg-red-500/10 border-red-500/30'
+                               : sev === 'medium' ? 'text-orange-400 bg-orange-500/10 border-orange-500/30'
+                               : 'text-blue-400 bg-blue-500/10 border-blue-500/30';
+                const parentScan = scans.find(s => s.id === f.scan_id);
+                return `
+                    <div class="p-2.5 bg-[#0B0F19] border border-gray-800 rounded-lg flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="text-xs font-semibold text-white truncate">${f.title || f.vulnerability || 'Vulnerability Detected'}</p>
+                            <p class="text-[10px] text-gray-500 truncate">${parentScan ? parentScan.target_url : f.scan_id}</p>
+                        </div>
+                        <span class="text-[10px] uppercase font-bold px-2 py-0.5 rounded border ${sevColor} shrink-0">${sev}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderScanChart(scans) {
+            if (chartInstance) chartInstance.destroy();
+            const ctx = document.getElementById('scanChart').getContext('2d');
+            
+            const days = [];
+            const counts = [];
+            for (let i = 6; i >= 0; i--) {
+                const d = new Date();
+                d.setDate(d.getDate() - i);
+                const label = d.toLocaleDateString('en-US', { weekday: 'short' });
+                const dateStr = d.toISOString().split('T')[0];
+                days.push(label);
+                const dayCount = scans.filter(s => s.created_at && s.created_at.startsWith(dateStr)).length;
+                counts.push(dayCount);
+            }
+
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: days,
+                    datasets: [{
+                        label: 'Scans Executed',
+                        data: counts,
+                        borderColor: '#F97316',
+                        backgroundColor: 'rgba(249, 115, 22, 0.15)',
+                        fill: true,
+                        tension: 0.35
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { stepSize: 1, color: '#9CA3AF' }, grid: { color: '#1F2937' } },
+                        x: { ticks: { color: '#9CA3AF' }, grid: { display: false } }
+                    }
+                }
+            });
+        }
+
+        // --- MODALS ---
+        function openScanModal() {
+            draftUrls = [];
+            renderDraftUrls();
+            renderVulnerabilities();
+            document.getElementById('tool-inputs').innerHTML = '';
+            document.getElementById('tool-config-alerts').classList.add('hidden');
+            updateScanSummaryText();
+            document.getElementById('scanModal').classList.remove('hidden');
+            document.getElementById('scanModal').classList.add('flex');
+        }
+        function closeScanModal() {
+            document.getElementById('scanModal').classList.add('hidden');
+            document.getElementById('scanModal').classList.remove('flex');
+        }
+        
+        function openScriptsModal() { loadSavedScripts(); document.getElementById('scriptsModal').classList.remove('hidden'); document.getElementById('scriptsModal').classList.add('flex'); }
+        function closeScriptsModal() { document.getElementById('scriptsModal').classList.add('hidden'); document.getElementById('scriptsModal').classList.remove('flex'); }
+
+        function openToolsModal() { loadSavedTools(); document.getElementById('toolsModal').classList.remove('hidden'); document.getElementById('toolsModal').classList.add('flex'); }
+        function closeToolsModal() { document.getElementById('toolsModal').classList.add('hidden'); document.getElementById('toolsModal').classList.remove('flex'); }
+
+        function openHistoryModal() { loadHistory(); document.getElementById('historyModal').classList.remove('hidden'); document.getElementById('historyModal').classList.add('flex'); }
+        function closeHistoryModal() { document.getElementById('historyModal').classList.add('hidden'); document.getElementById('historyModal').classList.remove('flex'); }
+
+        function openSettingsModal() { loadSettings(); document.getElementById('settingsModal').classList.remove('hidden'); document.getElementById('settingsModal').classList.add('flex'); }
+        function closeSettingsModal() { document.getElementById('settingsModal').classList.add('hidden'); document.getElementById('settingsModal').classList.remove('flex'); }
+
+        // --- MULTI-URL DRAFT LOGIC ---
+        function normalizeUrl(raw) {
+            let u = raw.trim();
+            if (!u) return '';
+            if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+            return u;
+        }
+
+        function addUrlToDraft() {
+            const input = document.getElementById('singleUrlInput');
+            const url = normalizeUrl(input.value);
+            if (!url) return;
+            if (!draftUrls.includes(url)) {
+                draftUrls.push(url);
+            }
+            input.value = '';
+            renderDraftUrls();
+            updateScanSummaryText();
+        }
+
+        function toggleBulkPaste() {
+            document.getElementById('bulkPasteBox').classList.toggle('hidden');
+        }
+
+        function importBulkUrls() {
+            const textarea = document.getElementById('bulkUrlsTextarea');
+            const lines = textarea.value.split(/?
+/);
+            lines.forEach(line => {
+                const url = normalizeUrl(line);
+                if (url && !draftUrls.includes(url)) {
+                    draftUrls.push(url);
+                }
+            });
+            textarea.value = '';
+            document.getElementById('bulkPasteBox').classList.add('hidden');
+            renderDraftUrls();
+            updateScanSummaryText();
+        }
+
+        function removeDraftUrl(index) {
+            draftUrls.splice(index, 1);
+            renderDraftUrls();
+            updateScanSummaryText();
+        }
+
+        function renderDraftUrls() {
+            const container = document.getElementById('draft-urls-list');
+            document.getElementById('modal-url-count').innerText = `${draftUrls.length} URL${draftUrls.length === 1 ? '' : 's'} added`;
+
+            if (draftUrls.length === 0) {
+                container.innerHTML = '<span class="text-xs text-gray-500 italic">No URLs added yet. Add at least one URL above.</span>';
+                return;
+            }
+
+            container.innerHTML = draftUrls.map((url, idx) => `
+                <span class="inline-flex items-center gap-2 bg-gray-800 border border-gray-700 text-gray-200 text-xs px-3 py-1.5 rounded-lg">
+                    <span class="text-orange-400 font-bold">${idx + 1}.</span>
+                    <span class="max-w-[260px] truncate">${url}</span>
+                    <button type="button" onclick="removeDraftUrl(${idx})" class="text-gray-400 hover:text-red-400 ml-1" title="Remove URL">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </span>
+            `).join('');
+        }
+
+        function updateScanSummaryText() {
+            const vulnCount = document.querySelectorAll('.vuln-checkbox:checked').length;
+            document.getElementById('scan-summary-text').innerText = `${draftUrls.length} URL(s) • ${vulnCount} Vulnerability module(s) selected`;
+        }
+
+        // --- VULNERABILITY & PER-VULN CUSTOM SCRIPT SELECTION ---
+        function renderVulnerabilities() {
+            const container = document.getElementById('vuln-list');
+            container.innerHTML = '';
+            VULN_MATRIX.forEach(v => {
+                container.innerHTML += `
+                    <label class="flex items-center justify-between bg-[#111827] p-2.5 rounded-lg border border-gray-800 cursor-pointer hover:border-orange-500/50 transition-colors">
+                        <div class="flex items-center gap-2.5">
+                            <input type="checkbox" value="${v.id}" class="vuln-checkbox w-4 h-4 accent-orange-500" onchange="handleVulnToggle(this, '${v.id}')">
+                            <span class="text-xs font-medium text-gray-200">${v.name}</span>
+                        </div>
+                        <span class="text-[10px] ${v.requiresConfig ? 'text-orange-400 bg-orange-500/10 border-orange-500/20' : 'text-gray-400 bg-gray-800 border-gray-700'} px-2 py-0.5 rounded border">
+                            ${v.requiresConfig ? 'Script Recommended' : 'Built-in / Optional Script'}
+                        </span>
+                    </label>
+                `;
+            });
+        }
+
+        function selectAllVulns(checked) {
+            const checkboxes = document.querySelectorAll('.vuln-checkbox');
+            checkboxes.forEach(cb => {
+                if (cb.checked !== checked) {
+                    cb.checked = checked;
+                    handleVulnToggle(cb, cb.value);
+                }
+            });
+        }
+
+        function handleVulnToggle(checkbox, vulnId) {
+            const vuln = VULN_MATRIX.find(v => v.id === vulnId);
+            const alertsContainer = document.getElementById('tool-config-alerts');
+            const inputsContainer = document.getElementById('tool-inputs');
+
+            // Allow attaching a custom script to ANY selected vulnerability (so user can choose different scripts for each vuln)
+            if (checkbox.checked) {
+                alertsContainer.classList.remove('hidden');
+                const inputId = `config-${vulnId}`;
+                if (!document.getElementById(inputId)) {
+                    let scriptOptions = '<option value="">-- Default Built-in Engine (No Custom Script) --</option>';
+                    savedScriptsCache.forEach(script => {
+                        scriptOptions += `<option value="${script.id}">${script.name}</option>`;
+                    });
+
+                    const card = document.createElement('div');
+                    card.id = inputId;
+                    card.className = "flex flex-col gap-2 p-3 border border-gray-800 rounded-lg bg-[#111827]";
+                    card.innerHTML = `
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs text-orange-400 font-semibold">${vuln.name}</span>
+                            <span class="text-[10px] text-gray-500">${vuln.requiresConfig ? 'Custom script needed' : 'Optional override'}</span>
+                        </div>
+                        <select onchange="onScriptSelected('${vulnId}', this.value)" class="w-full bg-[#0B0F19] border border-gray-700 text-white rounded p-2 text-xs outline-none focus:border-orange-500">
+                            ${scriptOptions}
+                        </select>
+                        <input type="hidden" id="selected-script-content-${vulnId}" value="">
+                        <div id="script-preview-${vulnId}" class="hidden flex justify-between items-center pt-1">
+                            <span class="text-[11px] text-green-400"><i class="fa-solid fa-check-circle mr-1"></i>Script attached</span>
+                            <button type="button" onclick="openEditScriptModal('${vulnId}')" class="text-xs text-indigo-400 hover:text-indigo-300 underline">
+                                <i class="fa-solid fa-pen"></i> Edit Code / Keys
+                            </button>
+                        </div>
+                    `;
+                    inputsContainer.appendChild(card);
+                }
+            } else {
+                const inputToRemove = document.getElementById(`config-${vulnId}`);
+                if (inputToRemove) inputToRemove.remove();
+                if (inputsContainer.children.length === 0) alertsContainer.classList.add('hidden');
+            }
+            updateScanSummaryText();
+        }
+
+        function onScriptSelected(vulnId, scriptId) {
+            const previewDiv = document.getElementById(`script-preview-${vulnId}`);
+            if (scriptId) {
+                const script = savedScriptsCache.find(s => s.id === scriptId);
+                document.getElementById(`selected-script-content-${vulnId}`).value = script ? script.content : '';
+                previewDiv.classList.remove('hidden');
+            } else {
+                document.getElementById(`selected-script-content-${vulnId}`).value = '';
+                previewDiv.classList.add('hidden');
+            }
+        }
+
+        function openEditScriptModal(vulnId) {
+            activeEditScriptId = vulnId;
+            const vuln = VULN_MATRIX.find(v => v.id === vulnId);
+            document.getElementById('editScriptModalTitle').innerText = `Configure Script for ${vuln ? vuln.name : vulnId.toUpperCase()}`;
+            document.getElementById('editScriptContent').value = document.getElementById(`selected-script-content-${vulnId}`).value;
+            document.getElementById('editScriptModal').classList.remove('hidden');
+            document.getElementById('editScriptModal').classList.add('flex');
+        }
+
+        function closeEditScriptModal() {
+            document.getElementById('editScriptModal').classList.add('hidden');
+            document.getElementById('editScriptModal').classList.remove('flex');
+        }
+
+        function applyScriptConfig() {
+            document.getElementById(`selected-script-content-${activeEditScriptId}`).value = document.getElementById('editScriptContent').value;
+            closeEditScriptModal();
+        }
+
+        // --- ENQUEUE & SEQUENTIAL EXECUTION ENGINE ---
+        async function enqueueAndStartScans() {
+            // If user typed a URL in the input box but forgot to click "Add URL", capture it automatically
+            const pendingInput = normalizeUrl(document.getElementById('singleUrlInput').value);
+            if (pendingInput && !draftUrls.includes(pendingInput)) {
+                draftUrls.push(pendingInput);
+                document.getElementById('singleUrlInput').value = '';
+            }
+
+            if (draftUrls.length === 0) return alert("Please add at least one Target URL.");
+
+            const crawlEnabled = document.getElementById('crawlToggle').checked;
+            const checkboxes = document.querySelectorAll('.vuln-checkbox:checked');
+            const selectedVulns = Array.from(checkboxes).map(cb => cb.value);
+
+            if (selectedVulns.length === 0) return alert("Please select at least one vulnerability to scan.");
+
+            const customScripts = {};
+            selectedVulns.forEach(vulnId => {
+                const hiddenInput = document.getElementById(`selected-script-content-${vulnId}`);
+                if (hiddenInput && hiddenInput.value) {
+                    customScripts[vulnId] = hiddenInput.value;
+                }
+            });
+
+            // Add every URL as an individual sequential job in the queue
+            draftUrls.forEach((url, index) => {
+                scanQueue.push({
+                    queueId: 'Q-' + Date.now() + '-' + index,
+                    targetUrl: url,
+                    crawlEnabled,
+                    vulnerabilities: [...selectedVulns],
+                    customScripts: { ...customScripts }
+                });
+            });
+
+            saveQueueToStorage();
+            closeScanModal();
+
+            // Check if a scan is already running; if not, immediately launch the first queued URL
+            const { data: runningScans } = await supabaseClient
+                .from('scans')
+                .select('id')
+                .eq('triggered_by', currentUser.id)
+                .eq('status', 'running');
+
+            if (!runningScans || runningScans.length === 0) {
+                await processNextInQueue(false);
+            } else {
+                alert(`${draftUrls.length} target(s) added to queue. They will run automatically as active scans complete.`);
+            }
+        }
+
+        async function processNextInQueue(manualOverride = false) {
+            if (scanQueue.length === 0) {
+                if (manualOverride) alert("The scan queue is empty.");
+                return;
+            }
+
+            const nextJob = scanQueue[0];
+            const scanId = 'SCN-' + Date.now();
+
+            try {
+                const { data: profile } = await supabaseClient
+                    .from('profiles')
+                    .select('github_username, github_pat')
+                    .eq('id', currentUser.id)
+                    .single();
+
+                if (!profile || !profile.github_username || !profile.github_pat) {
+                    throw new Error("GitHub credentials missing in Account Settings.");
+                }
+
+                const GITHUB_REPO = `${profile.github_username}/simiyu-security`;
+
+                const response = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/dispatches`, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/vnd.github.v3+json',
+                        'Authorization': `Bearer ${profile.github_pat}`,
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        event_type: 'execute_scan',
+                        client_payload: {
+                            target_url: nextJob.targetUrl,
+                            crawl: nextJob.crawlEnabled,
+                            vulnerabilities: nextJob.vulnerabilities,
+                            custom_scripts: nextJob.customScripts,
+                            scan_id: scanId
+                        },
+                    }),
+                });
+
+                if (!response.ok) {
+                    const errData = await response.json();
+                    throw new Error(`GitHub Error: ${errData.message}`);
+                }
+
+                // Remove launched job from queue and save
+                scanQueue.shift();
+                saveQueueToStorage();
+
+                // Insert scan record into Supabase (with vulnerabilities metadata if column exists, fallback safely)
+                const scanPayload = {
+                    id: scanId,
+                    target_url: nextJob.targetUrl,
+                    crawl_enabled: nextJob.crawlEnabled,
+                    status: 'running',
+                    triggered_by: currentUser.id
+                };
+
+                const { error: insertError } = await supabaseClient.from('scans').insert([
+                    { ...scanPayload, vulnerabilities: nextJob.vulnerabilities }
+                ]);
+
+                if (insertError) {
+                    // Fallback if 'vulnerabilities' column is not in table schema yet
+                    await supabaseClient.from('scans').insert([scanPayload]);
+                }
+
+                await loadDashboardData();
+            } catch (error) {
+                alert(error.message);
+            }
+        }
+
+        // --- TOOL & SCRIPT MANAGEMENT ---
+        async function addNewTool() {
+            const name = document.getElementById('newToolName').value;
+            if (!name) return alert("Enter a tool name");
+            const { error } = await supabaseClient.from('tools').insert([{ name: name }]);
+            if (error) alert(error.message);
+            else { document.getElementById('newToolName').value = ''; loadSavedTools(); }
+        }
+
+        async function deleteTool(id) {
+            if (!confirm("Delete this tool from the engine?")) return;
+            await supabaseClient.from('tools').delete().eq('id', id);
+            loadSavedTools();
+        }
+
+        async function deleteScript(id) {
+            if (!confirm("Delete this script?")) return;
+            await supabaseClient.from('custom_scripts').delete().eq('id', id);
+            loadSavedScripts();
+        }
+
+        function loadScriptIntoManager(scriptId) {
+            const script = savedScriptsCache.find(s => s.id === scriptId);
+            if (script) {
+                document.getElementById('scriptName').value = script.name;
+                document.getElementById('scriptContent').value = script.content;
+            }
+        }
+
+        async function fetchScriptFromGitHub() {
+            const url = document.getElementById('scriptGithubUrl').value;
+            if (!url) return alert("Please enter a GitHub Raw URL.");
+            try {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error("Failed to fetch script.");
+                const code = await response.text();
+                document.getElementById('scriptContent').value = code;
+                if (!document.getElementById('scriptName').value) {
+                    document.getElementById('scriptName').value = url.split('/').pop().split('.')[0];
+                }
+            } catch (error) { alert(error.message); }
+        }
+
+        async function saveCustomScript() {
+            const name = document.getElementById('scriptName').value;
+            const content = document.getElementById('scriptContent').value;
+            if (!name || !content) return alert("Provide name and content.");
+            
+            const existing = savedScriptsCache.find(s => s.name === name);
+            if (existing) {
+                await supabaseClient.from('custom_scripts').update({ content }).eq('id', existing.id);
+                alert("Script updated!");
+            } else {
+                await supabaseClient.from('custom_scripts').insert([{ name, language: 'Python', content, created_by: currentUser.id }]);
+                alert("Script saved!");
+            }
+            await loadSavedScripts();
+            document.getElementById('scriptName').value = '';
+            document.getElementById('scriptContent').value = '';
+        }
+
+        async function loadHistory() {
+            const { data: scans } = await supabaseClient.from('scans').select('*').eq('triggered_by', currentUser.id).order('created_at', { ascending: false });
+            const container = document.getElementById('history-list');
+            container.innerHTML = '';
+            if (!scans || scans.length === 0) {
+                container.innerHTML = '<p class="text-xs text-gray-500">No scan history found.</p>';
+                return;
+            }
+            scans.forEach(scan => {
+                container.innerHTML += `
+                    <div class="flex items-center justify-between p-3 bg-gray-800/50 rounded border border-gray-700 mb-2">
+                        <div>
+                            <p class="text-sm font-semibold text-white">${scan.target_url}</p>
+                            <p class="text-xs text-gray-400">Status: ${scan.status} | ID: ${scan.id}</p>
+                        </div>
+                        <button onclick="deleteScan('${scan.id}')" class="text-red-500 hover:text-red-400 p-2"><i class="fa-solid fa-trash"></i></button>
+                    </div>
+                `;
+            });
+        }
+
+        async function deleteScan(id) {
+            if (!confirm("Delete this scan record?")) return;
+            await supabaseClient.from('scans').delete().eq('id', id);
+            loadHistory();
+            loadDashboardData();
+        }
+
+        // --- ACCOUNT SETTINGS ---
+        async function loadSettings() {
+            document.getElementById('newEmail').value = currentUser.email;
+            const { data } = await supabaseClient.from('profiles').select('github_username, github_pat').eq('id', currentUser.id).single();
+            if (data) {
+                document.getElementById('ghUsername').value = data.github_username || '';
+                document.getElementById('ghPat').value = data.github_pat || '';
+            }
+        }
+
+        async function saveSettings() {
+            const newEmail = document.getElementById('newEmail').value;
+            const newPassword = document.getElementById('newPassword').value;
+            const ghUsername = document.getElementById('ghUsername').value;
+            const ghPat = document.getElementById('ghPat').value;
+
+            try {
+                const updates = {};
+                if (newEmail && newEmail !== currentUser.email) updates.email = newEmail;
+                if (newPassword) updates.password = newPassword;
+
+                if (Object.keys(updates).length > 0) {
+                    const { error: authError } = await supabaseClient.auth.updateUser(updates);
+                    if (authError) throw authError;
+                }
+
+                if (ghUsername || ghPat) {
+                    const { error: profileError } = await supabaseClient.from('profiles').update({ 
+                        github_username: ghUsername, 
+                        github_pat: ghPat 
+                    }).eq('id', currentUser.id);
+                    if (profileError) throw profileError;
+                }
+
+                alert("Settings updated successfully!");
+                closeSettingsModal();
+            } catch (error) {
+                alert("Error updating settings: " + error.message);
+            }
+        }
+
+        window.onload = () => { checkSession(); };
+    </script>
+</body>
+</html>

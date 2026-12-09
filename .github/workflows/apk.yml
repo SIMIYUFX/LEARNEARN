@@ -1,0 +1,195 @@
+name: HACKER - Automated Pentesting Engine
+
+on:
+  repository_dispatch:
+    types: [execute_scan]
+
+permissions:
+  contents: read
+
+jobs:
+  run-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Parse Dashboard Payload
+        env:
+          TARGET_URL: ${{ github.event.client_payload.target_url }}
+          CRAWL: ${{ github.event.client_payload.crawl }}
+          SCAN_ID: ${{ github.event.client_payload.scan_id }}
+          SELECTED_VULNS_JSON: ${{ toJson(github.event.client_payload.vulnerabilities) }}
+          TOOL_CONFIGS_JSON: ${{ toJson(github.event.client_payload.tool_configs) }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${TARGET_URL:-}" ]; then
+            echo "::error::target_url is missing"
+            exit 1
+          fi
+
+          echo "TARGET_URL=${TARGET_URL}" >> "$GITHUB_ENV"
+          echo "CRAWL=${CRAWL:-false}" >> "$GITHUB_ENV"
+          echo "SCAN_ID=${SCAN_ID:-}" >> "$GITHUB_ENV"
+
+          printf '%s' "${SELECTED_VULNS_JSON:-[]}" > selected_vulns.json
+          printf '%s' "${TOOL_CONFIGS_JSON:-{}}" > tool_configs.json
+          echo '[]' > final_findings.json
+
+          # Update Status in Supabase
+          curl -s -X PATCH "${SUPABASE_URL}/rest/v1/scans?id=eq.${SCAN_ID}" \
+          -H "apikey: ${SUPABASE_KEY}" -H "Authorization: Bearer ${SUPABASE_KEY}" \
+          -H "Content-Type: application/json" -H "Prefer: return=minimal" \
+          -d '{"status": "Initializing environment..."}'
+
+      - name: Install Security Tools
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+
+          # Update Status
+          curl -s -X PATCH "${SUPABASE_URL}/rest/v1/scans?id=eq.${SCAN_ID}" \
+          -H "apikey: ${SUPABASE_KEY}" -H "Authorization: Bearer ${SUPABASE_KEY}" \
+          -H "Content-Type: application/json" -H "Prefer: return=minimal" \
+          -d '{"status": "Installing Security Tools..."}'
+
+          sudo apt-get update
+          sudo apt-get install -y curl unzip jq git python3-pip perl
+
+          NUCLEI_VERSION="3.1.0"
+          curl --fail --location --show-error --retry 3 \
+            "https://github.com/projectdiscovery/nuclei/releases/download/v${NUCLEI_VERSION}/nuclei_${NUCLEI_VERSION}_linux_amd64.zip" \
+            --output nuclei.zip
+          unzip -q -o nuclei.zip
+          sudo install -m 0755 nuclei /usr/local/bin/nuclei
+
+          HTTPX_VERSION="1.3.7"
+          curl --fail --location --show-error --retry 3 \
+            "https://github.com/projectdiscovery/httpx/releases/download/v${HTTPX_VERSION}/httpx_${HTTPX_VERSION}_linux_amd64.zip" \
+            --output httpx.zip
+          unzip -q -o httpx.zip
+          sudo install -m 0755 httpx /usr/local/bin/httpx
+
+      - name: Crawling Logic
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+
+          # Update Status
+          curl -s -X PATCH "${SUPABASE_URL}/rest/v1/scans?id=eq.${SCAN_ID}" \
+          -H "apikey: ${SUPABASE_KEY}" -H "Authorization: Bearer ${SUPABASE_KEY}" \
+          -H "Content-Type: application/json" -H "Prefer: return=minimal" \
+          -d '{"status": "Connecting to Target..."}'
+
+          if [ "${CRAWL:-false}" = "true" ]; then
+            echo "${TARGET_URL}" | httpx -silent -threads 10 > urls.txt
+          else
+            printf '%s\n' "${TARGET_URL}" > urls.txt
+          fi
+
+          if [ ! -s urls.txt ]; then
+            curl -s -X PATCH "${SUPABASE_URL}/rest/v1/scans?id=eq.${SCAN_ID}" \
+            -H "apikey: ${SUPABASE_KEY}" -H "Authorization: Bearer ${SUPABASE_KEY}" \
+            -H "Content-Type: application/json" -H "Prefer: return=minimal" \
+            -d '{"status": "failed"}'
+            exit 1
+          fi
+
+      - name: Execute Detection Tools
+        continue-on-error: true
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          
+          curl -s -X PATCH "${SUPABASE_URL}/rest/v1/scans?id=eq.${SCAN_ID}" \
+          -H "apikey: ${SUPABASE_KEY}" -H "Authorization: Bearer ${SUPABASE_KEY}" \
+          -H "Content-Type: application/json" -H "Prefer: return=minimal" \
+          -d '{"status": "Running Vulnerability Scans..."}'
+
+          if grep -qi "bac" selected_vulns.json; then nuclei -l urls.txt -tags bac -jsonl -o nuclei_bac.json || true; fi
+          if grep -qi "xss" selected_vulns.json; then nuclei -l urls.txt -tags xss -jsonl -o nuclei_xss.json || true; fi
+          if grep -qi "info" selected_vulns.json; then nuclei -l urls.txt -tags exposure -jsonl -o nuclei_info.json || true; fi
+          if grep -qi "csrf" selected_vulns.json; then nuclei -l urls.txt -tags csrf -jsonl -o nuclei_csrf.json || true; fi
+          if grep -qi "ssrf" selected_vulns.json; then nuclei -l urls.txt -tags ssrf -jsonl -o nuclei_ssrf.json || true; fi
+          if grep -Eqi "redirect|traversal|cors" selected_vulns.json; then nuclei -l urls.txt -tags redirect,traversal,cors -jsonl -o nuclei_misc.json || true; fi
+          if grep -qi "sqli" selected_vulns.json; then nuclei -l urls.txt -tags sqli -jsonl -o nuclei_sqli.json || true; fi
+
+      - name: Aggregate Findings
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+          echo '[]' > final_findings.json
+          : > findings.ndjson
+          shopt -s nullglob
+          for file in nuclei_*.json; do
+            if [ -s "$file" ]; then
+              jq -c '.[]?' "$file" >> findings.ndjson 2>/dev/null || true
+            fi
+          done
+          if [ -s findings.ndjson ]; then
+            jq -s '.' findings.ndjson > final_findings.json
+          fi
+          jq -e 'type == "array"' final_findings.json >/dev/null
+
+      - name: Save Results to Supabase
+        if: ${{ always() && env.SCAN_ID != '' }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+
+          curl -s -X PATCH "${SUPABASE_URL}/rest/v1/scans?id=eq.${SCAN_ID}" \
+          -H "apikey: ${SUPABASE_KEY}" -H "Authorization: Bearer ${SUPABASE_KEY}" \
+          -H "Content-Type: application/json" -H "Prefer: return=minimal" \
+          -d '{"status": "Saving Results..."}'
+
+          if [ -s final_findings.json ]; then
+            jq -c --arg scan_id "$SCAN_ID" 'map({
+              scan_id: $scan_id,
+              severity: (.info.severity // "low" | ascii_downcase), 
+              title: (.info.name // "Unknown Finding"),
+              description: (.info.description // ""),
+              matched_at: (.matched_at // "")
+            })' final_findings.json > supabase_findings.json
+            
+            if [ "$(jq length supabase_findings.json)" -gt 0 ]; then
+              curl -s -X POST "${SUPABASE_URL}/rest/v1/findings" \
+              -H "apikey: ${SUPABASE_KEY}" \
+              -H "Authorization: Bearer ${SUPABASE_KEY}" \
+              -H "Content-Type: application/json" \
+              -H "Prefer: return=minimal" \
+              -d @supabase_findings.json
+            fi
+          fi
+
+          curl -s -X PATCH "${SUPABASE_URL}/rest/v1/scans?id=eq.${SCAN_ID}" \
+          -H "apikey: ${SUPABASE_KEY}" \
+          -H "Authorization: Bearer ${SUPABASE_KEY}" \
+          -H "Content-Type: application/json" \
+          -H "Prefer: return=minimal" \
+          -d '{"status": "completed"}'
+
+      - name: Mark Scan as Failed
+        if: failure() || cancelled()
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          curl -s -X PATCH "${SUPABASE_URL}/rest/v1/scans?id=eq.${SCAN_ID}" \
+          -H "apikey: ${SUPABASE_KEY}" \
+          -H "Authorization: Bearer ${SUPABASE_KEY}" \
+          -H "Content-Type: application/json" \
+          -H "Prefer: return=minimal" \
+          -d '{"status": "failed"}'

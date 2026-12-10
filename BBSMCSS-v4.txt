@@ -1,0 +1,1656 @@
+//@version=6
+indicator("BB + SMC + Sessions", "BB SMC SES", overlay = true, max_bars_back = 5000, max_lines_count = 500, max_boxes_count = 500, max_labels_count = 500)
+
+// This Pine Script™ code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © fluxchart
+
+const bool BB_DEBUG = false
+const int BB_maxBoxesCount = 500
+const float BB_overlapThresholdPercentage = 0
+const int BB_maxDistanceToLastBar = 1750 // Affects Running Time
+const int BB_maxOrderBlocks = 60
+var bool BB_initRun = true
+
+BB_showInvalidated = input.bool(true, "Show Historic Zones", group = "BB: General Configuration", display = display.none)
+BB_OBsEnabled = true
+BB_breakBlockVolumetricInfo = input.bool(false, "Volumetric Info", group = "BB: General Configuration", inline="BB_EV", display = display.none)
+BB_obEndMethod = input.string("Close", "Order Block Invalidation", options = ["Wick", "Close"],  group = "BB: General Configuration", display = display.none)
+BB_bbEndMethod = input.string("Close", "Breaker Block Invalidation", options = ["Wick", "Close"],  group = "BB: General Configuration", display = display.none)
+BB_combineOBs = BB_DEBUG ? input.bool(true, "Combine Zones", group = "BB: General Configuration", display = display.none) : true
+BB_maxATRMult = BB_DEBUG ? input.float(3.5,"Max Atr Multiplier", group = "BB: General Configuration") : 3.5
+BB_swingLength = input.int(10, 'Swing Length', minval = 3, tooltip="Swing length is used when finding breaker block formations. Smaller values will result in finding smaller breaker blocks.", group = "BB: General Configuration", display = display.none)
+BB_zoneCount = input.string("Low", 'Zone Count', options = ["High", "Medium", "Low"], tooltip = "Number of Breaker Block Zones to be rendered. Higher options will result in older Breaker Blocks shown.",  group = "BB: General Configuration", display = display.none)
+BB_bullishBreakerBlockColor = input(color.new(#2962ff, 75), "Bullish Breaker", inline = 'BB_breakerColor', group = 'BB: General Configuration', display = display.none)
+BB_bearishBreakerBlockColor = input(color.new(#ffeb3b, 75), "Bearish Breaker", inline = 'BB_breakerColor', group = 'BB: General Configuration', display = display.none)
+
+BB_bullishBreakerBlocks = BB_zoneCount == "Low" ? 3 : BB_zoneCount == "Medium" ? 5 : 10
+BB_bearishBreakerBlocks = BB_zoneCount == "Low" ? 3 : BB_zoneCount == "Medium" ? 5 : 10
+BB_bullishOrderBlocks = BB_zoneCount == "Low" ? 15 : BB_zoneCount == "Medium" ? 30 : 60
+BB_bearishOrderBlocks = BB_zoneCount == "Low" ? 15 : BB_zoneCount == "Medium" ? 30 : 60
+
+BB_BBsEnabled = true
+
+BB_timeframe1Enabled = true
+BB_timeframe1 = ""
+
+BB_breakersFull = BB_DEBUG ? input.bool(true, "Breakers Full", group = "BB: Style", display = display.none) : true
+BB_textColor = input.color(#ffffff80, "Text Color", group = "BB: Style")
+BB_combinedText = BB_DEBUG ? input.bool(false, "Combined Text", group = "BB: Style", inline = "BB_CombinedColor") : false
+
+BB_atr = ta.atr(10)
+
+type BB_orderBlockInfo
+    float top
+    float bottom
+    float obVolume
+    string obType
+    int startTime
+    float bbVolume
+    float obLowVolume
+    float obHighVolume
+    bool breaker
+    int breakTime
+    string timeframeStr
+    bool disabled = false
+    string combinedTimeframesStr = na
+    bool combined = false
+
+type BB_orderBlock
+    BB_orderBlockInfo info
+    bool isRendered = false
+
+    box orderBox = na
+    box breakerBox = na
+
+    line orderBoxLineTop = na
+    line orderBoxLineBottom = na
+    line breakerBoxLineTop = na
+    line breakerBoxLineBottom = na
+    //
+    box orderBoxText = na
+    box orderBoxPositive = na
+    box orderBoxNegative = na
+
+    line orderSeperator = na
+    line orderTextSeperator = na
+
+BB_createOrderBlock (BB_orderBlockInfo orderBlockInfoF) =>
+    BB_orderBlock newOrderBlock = BB_orderBlock.new(orderBlockInfoF)
+    newOrderBlock
+
+BB_safeDeleteOrderBlock (BB_orderBlock orderBlockF) =>
+    orderBlockF.isRendered := false
+
+    box.delete(orderBlockF.orderBox)
+    box.delete(orderBlockF.breakerBox)
+    box.delete(orderBlockF.orderBoxText)
+    box.delete(orderBlockF.orderBoxPositive)
+    box.delete(orderBlockF.orderBoxNegative)
+
+    line.delete(orderBlockF.orderBoxLineTop)
+    line.delete(orderBlockF.orderBoxLineBottom)
+    line.delete(orderBlockF.breakerBoxLineTop)
+    line.delete(orderBlockF.breakerBoxLineBottom)
+    line.delete(orderBlockF.orderSeperator)
+    line.delete(orderBlockF.orderTextSeperator)
+
+type BB_timeframeInfo
+    int index = na
+    string timeframeStr = na
+    bool isEnabled = false
+
+    BB_orderBlockInfo[] bullishOrderBlocksList = na
+    BB_orderBlockInfo[] bearishOrderBlocksList = na
+
+BB_newTimeframeInfo (index, timeframeStr, isEnabled) =>
+    newTFInfo = BB_timeframeInfo.new()
+    newTFInfo.index := index
+    newTFInfo.isEnabled := isEnabled
+    newTFInfo.timeframeStr := timeframeStr
+
+    newTFInfo
+
+type BB_obSwing
+    int x = na    
+    float y = na
+    float swingVolume = na
+    bool crossed = false
+
+// ____ BB TYPES END ____
+
+var BB_timeframeInfo[] BB_timeframeInfos = array.from(BB_newTimeframeInfo(1, BB_timeframe1, BB_timeframe1Enabled))
+var BB_bullishOrderBlocksList = array.new<BB_orderBlockInfo>(0)
+var BB_bearishOrderBlocksList = array.new<BB_orderBlockInfo>(0)
+
+var BB_allOrderBlocksList = array.new<BB_orderBlock>(0)
+
+BB_moveLine(_line, _x, _y, _x2) =>
+    line.set_xy1(_line, _x,  _y)
+    line.set_xy2(_line, _x2, _y)
+
+BB_moveBox (_box, _topLeftX, _topLeftY, _bottomRightX, _bottomRightY) =>
+    box.set_lefttop(_box, _topLeftX, _topLeftY)
+    box.set_rightbottom(_box, _bottomRightX, _bottomRightY)
+
+BB_isTimeframeLower (timeframe1F, timeframe2F) =>
+    timeframe.in_seconds(timeframe1F) < timeframe.in_seconds(timeframe2F)
+
+BB_getMinTimeframe (timeframe1F, timeframe2F) =>
+    if BB_isTimeframeLower(timeframe1F, timeframe2F)
+        timeframe1F
+    else
+        timeframe2F
+
+BB_getMaxTimeframe (timeframe1F, timeframe2F) =>
+    if BB_isTimeframeLower(timeframe1F, timeframe2F)
+        timeframe2F
+    else
+        timeframe1F
+
+BB_formatTimeframeString (formatTimeframe) =>
+    timeframeF = formatTimeframe == "" ? timeframe.period : formatTimeframe
+    
+    if str.contains(timeframeF, "D") or str.contains(timeframeF, "W") or str.contains(timeframeF, "S") or str.contains(timeframeF, "M")
+        timeframeF
+    else
+        seconds = timeframe.in_seconds(timeframeF)
+        if seconds >= 3600
+            hourCount = int(seconds / 3600)
+            str.tostring(hourCount) + " Hour" + (hourCount > 1 ? "s" : "")
+        else
+            timeframeF + " Min"
+
+BB_betterCross(s1, s2) =>
+    string ret = na
+    if s1 >= s2 and s1[1] < s2
+        ret := "Bull"
+    if s1 < s2 and s1[1] >= s2
+        ret := "Bear"
+    ret
+
+BB_colorWithTransparency (colorF, transparencyX) =>
+    color.new(colorF, color.t(colorF) * transparencyX)
+
+BB_createOBBox (boxColor, transparencyX = 1.0, xlocType = xloc.bar_time) =>
+    box.new(na, na, na, na, text_size = size.normal, xloc = xlocType, extend = extend.none, bgcolor = BB_colorWithTransparency(boxColor, transparencyX), text_color = BB_textColor, text_halign = text.align_center, border_color = #00000000)
+
+BB_renderOrderBlock (BB_orderBlock ob) =>
+    BB_orderBlockInfo info = ob.info
+    ob.isRendered := true
+    breakerBlockColor = ob.info.obType == "Bull" ? BB_bearishBreakerBlockColor : BB_bullishBreakerBlockColor
+
+    if info.breaker and BB_BBsEnabled
+        startTime = (BB_OBsEnabled and not BB_breakersFull) ? info.breakTime : info.startTime
+        ob.breakerBox := box.new(startTime, info.top, time + 1, info.bottom, na, bgcolor = breakerBlockColor, extend = extend.none, xloc = xloc.bar_time, text_color = BB_textColor, text_size = size.normal)
+        BBText = (na(ob.info.combinedTimeframesStr) ? BB_formatTimeframeString(ob.info.timeframeStr) : ob.info.combinedTimeframesStr) + " BB"
+        box.set_text(ob.breakerBox, (BB_breakBlockVolumetricInfo ? str.tostring(ob.info.bbVolume, format.volume) + "\n" : "") + (BB_combinedText and ob.info.combined ? "[Combined]\n" : "") + BBText)
+        ob.breakerBoxLineTop := line.new(startTime, info.top, time + 1, info.top, xloc.bar_time, extend.none, BB_colorWithTransparency(breakerBlockColor, 0), line.style_dashed)
+        ob.breakerBoxLineBottom := line.new(startTime, info.bottom, time + 1, info.bottom, xloc.bar_time, extend.none, BB_colorWithTransparency(breakerBlockColor, 0), line.style_dashed)
+
+
+BB_findOBSwings(len) =>
+    var swingType = 0
+    var BB_obSwing top = BB_obSwing.new(na, na)
+    var BB_obSwing bottom = BB_obSwing.new(na, na)
+    
+    upper = ta.highest(len)
+    lower = ta.lowest(len)
+
+    swingType := high[len] > upper ? 0 : low[len] < lower ? 1 : swingType
+
+    if swingType == 0 and swingType[1] != 0
+        top := BB_obSwing.new(bar_index[len], high[len], volume[len])
+    
+    if swingType == 1 and swingType[1] != 1
+        bottom := BB_obSwing.new(bar_index[len], low[len], volume[len])
+
+    [top, bottom]
+
+BB_findOrderBlocks () =>
+    if bar_index > last_bar_index - BB_maxDistanceToLastBar
+        [top, btm] = BB_findOBSwings(BB_swingLength)
+        useBody = false
+        max = useBody ? math.max(close, open) : high
+        min = useBody ? math.min(close, open) : low
+
+        // Bullish Order Block
+        bullishBreaked = 0
+
+        if BB_bullishOrderBlocksList.size() > 0
+            for i = BB_bullishOrderBlocksList.size() - 1 to 0
+                currentOB = BB_bullishOrderBlocksList.get(i)
+            
+                if not currentOB.breaker 
+                    if ((BB_obEndMethod == "Wick" ? low : close) < currentOB.bottom)
+                        currentOB.breaker := true
+                        currentOB.breakTime := time
+                        currentOB.bbVolume := volume
+                else
+                    if (BB_bbEndMethod == "Wick" ? high : close) > currentOB.top
+                        BB_bullishOrderBlocksList.remove(i)
+                    else if i < BB_bullishOrderBlocks and top.y < currentOB.top and top.y > currentOB.bottom 
+                        bullishBreaked := 1
+
+        if close > top.y and not top.crossed
+            top.crossed := true
+
+            boxBtm = max[1]
+            boxTop = min[1]
+            boxLoc = time[1]
+
+            for i = 1 to (bar_index - top.x) - 1
+                boxBtm := math.min(min[i], boxBtm)
+                boxTop := boxBtm == min[i] ? max[i] : boxTop
+                boxLoc := boxBtm == min[i] ? time[i] : boxLoc
+
+            newOrderBlockInfo = BB_orderBlockInfo.new(boxTop, boxBtm, volume + volume[1] + volume[2], "Bull", boxLoc)
+            newOrderBlockInfo.obLowVolume := volume[2]
+            newOrderBlockInfo.obHighVolume := volume + volume[1]
+            obSize = math.abs(newOrderBlockInfo.top - newOrderBlockInfo.bottom)
+            if obSize <= BB_atr * BB_maxATRMult
+                BB_bullishOrderBlocksList.unshift(newOrderBlockInfo)
+                if BB_bullishOrderBlocksList.size() > BB_maxOrderBlocks
+                    BB_bullishOrderBlocksList.pop()
+
+        // Bearish Order Block
+        
+        bearishBreaked = 0
+
+        if BB_bearishOrderBlocksList.size() > 0
+            for i = BB_bearishOrderBlocksList.size() - 1 to 0
+                currentOB = BB_bearishOrderBlocksList.get(i)
+
+                if not currentOB.breaker 
+                    if (BB_obEndMethod == "Wick" ? high : close) > currentOB.top
+                        currentOB.breaker := true
+                        currentOB.breakTime := time
+                        currentOB.bbVolume := volume
+                else
+                    if (BB_bbEndMethod == "Wick" ? low : close) < currentOB.bottom
+                        BB_bearishOrderBlocksList.remove(i)
+                    else if i < BB_bearishOrderBlocks and btm.y > currentOB.bottom and btm.y < currentOB.top 
+                        bearishBreaked := 1
+
+        if close < btm.y and not btm.crossed
+            btm.crossed := true
+
+            boxBtm = min[1]
+            boxTop = max[1]
+            boxLoc = time[1]
+
+            for i = 1 to (bar_index - btm.x) - 1
+                boxTop := math.max(max[i], boxTop)
+                boxBtm := boxTop == max[i] ? min[i] : boxBtm
+                boxLoc := boxTop == max[i] ? time[i] : boxLoc
+
+            newOrderBlockInfo = BB_orderBlockInfo.new(boxTop, boxBtm, volume + volume[1] + volume[2], "Bear", boxLoc)
+            newOrderBlockInfo.obLowVolume := volume + volume[1]
+            newOrderBlockInfo.obHighVolume := volume[2]
+            obSize = math.abs(newOrderBlockInfo.top - newOrderBlockInfo.bottom)
+            if obSize <= BB_atr * BB_maxATRMult
+                BB_bearishOrderBlocksList.unshift(newOrderBlockInfo)
+                if BB_bearishOrderBlocksList.size() > BB_maxOrderBlocks
+                    BB_bearishOrderBlocksList.pop()
+    true
+
+BB_areaOfOB (BB_orderBlockInfo OBInfoF) =>
+    float XA1 = OBInfoF.startTime
+    float XA2 = na(OBInfoF.breakTime) ? time + 1 : OBInfoF.breakTime
+    float YA1 = OBInfoF.top
+    float YA2 = OBInfoF.bottom
+    float edge1 = math.sqrt((XA2 - XA1) * (XA2 - XA1) + (YA2 - YA2) * (YA2 - YA2))
+    float edge2 = math.sqrt((XA2 - XA2) * (XA2 - XA2) + (YA2 - YA1) * (YA2 - YA1))
+    float totalArea = edge1 * edge2
+    totalArea
+
+BB_doOBsTouch (BB_orderBlockInfo OBInfo1, BB_orderBlockInfo OBInfo2) =>
+    float XA1 = OBInfo1.startTime
+    float XA2 = na(OBInfo1.breakTime) ? time + 1 : OBInfo1.breakTime
+    float YA1 = OBInfo1.top
+    float YA2 = OBInfo1.bottom
+
+    float XB1 = OBInfo2.startTime
+    float XB2 = na(OBInfo2.breakTime) ? time + 1 : OBInfo2.breakTime
+    float YB1 = OBInfo2.top
+    float YB2 = OBInfo2.bottom
+    float intersectionArea = math.max(0, math.min(XA2, XB2) - math.max(XA1, XB1)) * math.max(0, math.min(YA1, YB1) - math.max(YA2, YB2))
+    float unionArea = BB_areaOfOB(OBInfo1) + BB_areaOfOB(OBInfo2) - intersectionArea
+    
+    float overlapPercentage = (intersectionArea / unionArea) * 100.0
+
+    if overlapPercentage > BB_overlapThresholdPercentage
+        true
+    else
+        false
+
+BB_isOBValid (BB_orderBlockInfo OBInfo) =>
+    valid = true
+    if OBInfo.disabled
+        valid := false
+    valid
+
+BB_combineOBsFunc () =>
+    if BB_allOrderBlocksList.size() > 0
+        lastCombinations = 999
+        while lastCombinations > 0
+            lastCombinations := 0
+            for i = 0 to BB_allOrderBlocksList.size() - 1
+                curOB1 = BB_allOrderBlocksList.get(i)
+                for j = 0 to BB_allOrderBlocksList.size() - 1
+                    curOB2 = BB_allOrderBlocksList.get(j)
+                    if i == j
+                        continue
+                    if not BB_isOBValid(curOB1.info) or not BB_isOBValid(curOB2.info)
+                        continue
+                    if curOB1.info.obType != curOB2.info.obType
+                        continue
+                    if BB_doOBsTouch(curOB1.info, curOB2.info)
+                        curOB1.info.disabled := true
+                        curOB2.info.disabled := true
+                        BB_orderBlock newOB = BB_createOrderBlock(BB_orderBlockInfo.new(math.max(curOB1.info.top, curOB2.info.top), math.min(curOB1.info.bottom, curOB2.info.bottom), curOB1.info.obVolume + curOB2.info.obVolume, curOB1.info.obType))
+                        newOB.info.startTime := math.min(curOB1.info.startTime, curOB2.info.startTime)
+                        newOB.info.breakTime := math.max(nz(curOB1.info.breakTime), nz(curOB2.info.breakTime))
+                        newOB.info.breakTime := newOB.info.breakTime == 0 ? na : newOB.info.breakTime
+                        newOB.info.timeframeStr := curOB1.info.timeframeStr
+
+                        newOB.info.obVolume := curOB1.info.obVolume + curOB2.info.obVolume
+                        newOB.info.obLowVolume := curOB1.info.obLowVolume + curOB2.info.obLowVolume
+                        newOB.info.obHighVolume := curOB1.info.obHighVolume + curOB2.info.obHighVolume
+                        newOB.info.bbVolume := nz(curOB1.info.bbVolume, 0) + nz(curOB2.info.bbVolume, 0)
+                        newOB.info.breaker := curOB1.info.breaker or curOB2.info.breaker
+                        
+                        newOB.info.combined := true
+                        if timeframe.in_seconds(curOB1.info.timeframeStr) != timeframe.in_seconds(curOB2.info.timeframeStr)
+                            newOB.info.combinedTimeframesStr := (na(curOB1.info.combinedTimeframesStr) ? BB_formatTimeframeString(curOB1.info.timeframeStr) : curOB1.info.combinedTimeframesStr) + " & " + (na(curOB2.info.combinedTimeframesStr) ? BB_formatTimeframeString(curOB2.info.timeframeStr) : curOB2.info.combinedTimeframesStr)
+                        BB_allOrderBlocksList.unshift(newOB)
+                        lastCombinations += 1
+
+
+BB_reqSeq (timeframeStr) =>
+    [BB_bullishOrderBlocksList, BB_bearishOrderBlocksList]
+
+BB_getTFData (BB_timeframeInfo timeframeInfoF, timeframeStr) =>
+    if not BB_isTimeframeLower(timeframeInfoF.timeframeStr, timeframe.period) and timeframeInfoF.isEnabled
+        [bullishOrderBlocksListF, bearishOrderBlocksListF] = BB_reqSeq(timeframeStr)
+        [bullishOrderBlocksListF, bearishOrderBlocksListF]
+    else
+        [na, na]
+
+BB_handleTimeframeInfo (BB_timeframeInfo timeframeInfoF, bullishOrderBlocksListF, bearishOrderBlocksListF) =>
+    if not BB_isTimeframeLower(timeframeInfoF.timeframeStr, timeframe.period) and timeframeInfoF.isEnabled
+        timeframeInfoF.bullishOrderBlocksList := bullishOrderBlocksListF
+        timeframeInfoF.bearishOrderBlocksList := bearishOrderBlocksListF
+
+BB_arrHasOB (BB_orderBlock[] arr, BB_orderBlock obF) =>
+    hasOB = false
+    if arr.size() > 0
+        for i = 0 to arr.size() - 1
+            BB_orderBlock ob1 = arr.get(i)
+            if BB_isOBValid(ob1.info) and BB_isOBValid(obF.info) and (ob1.info.breaker == obF.info.breaker) and BB_doOBsTouch(ob1.info, obF.info)
+                hasOB := true
+                break
+    hasOB
+
+bool BB_newBullishBBTick = false
+bool BB_newBearishBBTick = false
+string BB_BBAlertTime = ""
+
+BB_handleOrderBlocksFinal () =>
+    if BB_DEBUG
+        log.info("Bullish OB Count " + str.tostring(BB_bullishOrderBlocksList.size()))
+        log.info("Bearish OB Count " + str.tostring(BB_bearishOrderBlocksList.size()))
+
+    newBullishOBAlert = false
+    newBearishOBAlert = false
+
+    newBullishBBAlert = false
+    newBearishBBAlert = false
+    
+    alertTimeOB = ""
+    alertTimeBB = ""
+
+    BB_orderBlock[] orderBlocksToAdd = array.new<BB_orderBlock>(0)
+
+    for i = 0 to BB_timeframeInfos.size() - 1
+        curTimeframe = BB_timeframeInfos.get(i)
+        if not curTimeframe.isEnabled
+            continue
+        if not na(curTimeframe.bullishOrderBlocksList)
+            if curTimeframe.bullishOrderBlocksList.size() > 0
+                for j = 0 to math.min(curTimeframe.bullishOrderBlocksList.size() - 1, BB_bullishOrderBlocks - 1)
+                    orderBlockInfoF = curTimeframe.bullishOrderBlocksList.get(j)
+                    orderBlockInfoF.timeframeStr := curTimeframe.timeframeStr
+                    orderBlocksToAdd.unshift(BB_createOrderBlock(BB_orderBlockInfo.copy(orderBlockInfoF)))
+
+        if not na(curTimeframe.bullishOrderBlocksList)
+            if curTimeframe.bearishOrderBlocksList.size() > 0
+                for j = 0 to math.min(curTimeframe.bearishOrderBlocksList.size() - 1, BB_bearishOrderBlocks - 1)
+                    orderBlockInfoF = curTimeframe.bearishOrderBlocksList.get(j)
+                    orderBlockInfoF.timeframeStr := curTimeframe.timeframeStr
+                    orderBlocksToAdd.unshift(BB_createOrderBlock(BB_orderBlockInfo.copy(orderBlockInfoF)))
+
+    // Check New Order & Breaker Blocks
+    if orderBlocksToAdd.size () > 0
+        for i = 0 to orderBlocksToAdd.size() - 1
+            obToTest = orderBlocksToAdd.get(i)
+            if obToTest.info.breaker == false
+                if not BB_arrHasOB(BB_allOrderBlocksList, obToTest)
+                    alertTimeOB := obToTest.info.timeframeStr
+                    if obToTest.info.obType == "Bull"
+                        newBullishOBAlert := true
+                    else
+                        newBearishOBAlert := true
+            else
+                if not BB_arrHasOB(BB_allOrderBlocksList, obToTest)
+                    alertTimeBB := obToTest.info.timeframeStr
+                    if obToTest.info.obType == "Bull"
+                        newBearishBBAlert := true
+                    else
+                        newBullishBBAlert := true
+    
+    // Delete Old Order Blocks
+    if BB_allOrderBlocksList.size () > 0
+        for i = 0 to BB_allOrderBlocksList.size() - 1
+            BB_safeDeleteOrderBlock(BB_allOrderBlocksList.get(i))
+    BB_allOrderBlocksList.clear()
+
+    // Add New Order Blocks
+    if orderBlocksToAdd.size () > 0
+        for i = 0 to orderBlocksToAdd.size() - 1
+            BB_allOrderBlocksList.unshift(orderBlocksToAdd.get(i))
+
+    if BB_combineOBs
+        BB_combineOBsFunc()
+
+    if BB_allOrderBlocksList.size() > 0
+        for i = 0 to BB_allOrderBlocksList.size() - 1
+            curOB = BB_allOrderBlocksList.get(i)
+            if BB_isOBValid(curOB.info)
+                BB_renderOrderBlock(curOB)
+    
+    [alertTimeOB, alertTimeBB, newBullishOBAlert, newBearishOBAlert, newBullishBBAlert, newBearishBBAlert]
+
+BB_findOrderBlocks()
+
+[BB_bullishOrderBlocksListTimeframe1, BB_bearishOrderBlocksListTimeframe1] = BB_getTFData(BB_timeframeInfos.get(0), BB_timeframe1)
+
+if barstate.isconfirmed and (bar_index > last_bar_index - BB_maxDistanceToLastBar)
+    BB_handleTimeframeInfo(BB_timeframeInfos.get(0), BB_bullishOrderBlocksListTimeframe1, BB_bearishOrderBlocksListTimeframe1)
+    [BB_alertTimeOB, BB_alertTimeBB, BB_newBullishOBAlert, BB_newBearishOBAlert, BB_newBullishBBAlert, BB_newBearishBBAlert] = BB_handleOrderBlocksFinal()
+    if BB_newBullishBBAlert
+        BB_newBullishBBTick := true
+    if BB_newBearishBBAlert
+        BB_newBearishBBTick := true
+
+alertcondition((BB_newBullishBBTick or BB_newBearishBBTick) and not BB_initRun, "BB: Breaker Block Formation", "A new Breaker Block has formed.")
+alertcondition(BB_newBullishBBTick and not BB_initRun, "BB: Bullish Breaker Block Formation", "A new Bullish Breaker Block has formed.")
+alertcondition(BB_newBearishBBTick and not BB_initRun, "BB: Bearish Breaker Block Formation", "A new Bearish Breaker Block has formed.")
+
+if barstate.isconfirmed
+    BB_initRun := false
+
+// This work is licensed under a Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0) https://creativecommons.org/licenses/by-nc-sa/4.0/
+// © LuxAlgo
+
+//---------------------------------------------------------------------------------------------------------------------}
+// SMC CONSTANTS & STRINGS & INPUTS
+//---------------------------------------------------------------------------------------------------------------------{
+SMC_BULLISH_LEG                     = 1
+SMC_BEARISH_LEG                     = 0
+
+SMC_BULLISH                         = +1
+SMC_BEARISH                         = -1
+
+SMC_GREEN                           = #089981
+SMC_RED                             = #F23645
+SMC_BLUE                            = #2157f3
+SMC_GRAY                            = #878b94
+SMC_MONO_BULLISH                    = #b2b5be
+SMC_MONO_BEARISH                    = #5d606b
+
+SMC_HISTORICAL                      = 'Historical'
+SMC_PRESENT                         = 'Present'
+
+SMC_COLORED                         = 'Colored'
+SMC_MONOCHROME                      = 'Monochrome'
+
+SMC_ALL                             = 'All'
+SMC_BOS                             = 'BOS'
+SMC_CHOCH                           = 'CHoCH'
+
+SMC_TINY                            = size.tiny
+SMC_SMALL                           = size.small
+SMC_NORMAL                          = size.normal
+
+SMC_ATR                             = 'Atr'
+SMC_RANGE                           = 'Cumulative Mean Range'
+
+SMC_CLOSE                           = 'Close'
+SMC_HIGHLOW                         = 'High/Low'
+
+SMC_SOLID                           = '⎯⎯⎯'
+SMC_DASHED                          = '----'
+SMC_DOTTED                          = '····'
+
+SMC_SMART_GROUP                     = 'SMC: Smart Money Concepts'
+SMC_INTERNAL_GROUP                  = 'SMC: Real Time Internal Structure'
+SMC_SWING_GROUP                     = 'SMC: Real Time Swing Structure'
+SMC_BLOCKS_GROUP                    = 'SMC: Order Blocks'
+SMC_EQUAL_GROUP                     = 'SMC: EQH/EQL'
+SMC_GAPS_GROUP                      = 'SMC: Fair Value Gaps'
+SMC_LEVELS_GROUP                    = 'SMC: Highs & Lows MTF'
+SMC_ZONES_GROUP                     = 'SMC: Premium & Discount Zones'
+
+SMC_modeTooltip                     = 'Allows to display historical Structure or only the recent ones'
+SMC_styleTooltip                    = 'Indicator color theme'
+SMC_showTrendTooltip                = 'Display additional candles with a color reflecting the current trend detected by structure'
+SMC_showInternalsTooltip            = 'Display internal market structure'
+SMC_internalFilterConfluenceTooltip = 'Filter non significant internal structure breakouts'
+SMC_showStructureTooltip            = 'Display swing market Structure'
+SMC_showSwingsTooltip               = 'Display swing point as labels on the chart'
+SMC_showHighLowSwingsTooltip        = 'Highlight most recent strong and weak high/low points on the chart'
+SMC_showInternalOrderBlocksTooltip  = 'Display internal order blocks on the chart\n\nNumber of internal order blocks to display on the chart'
+SMC_showSwingOrderBlocksTooltip     = 'Display swing order blocks on the chart\n\nNumber of internal swing blocks to display on the chart'
+SMC_orderBlockFilterTooltip         = 'Method used to filter out volatile order blocks \n\nIt is recommended to use the cumulative mean range method when a low amount of data is available'
+SMC_orderBlockMitigationTooltip     = 'Select what values to use for order block mitigation'
+SMC_showEqualHighsLowsTooltip       = 'Display equal highs and equal lows on the chart'
+SMC_equalHighsLowsLengthTooltip     = 'Number of bars used to confirm equal highs and equal lows'
+SMC_equalHighsLowsThresholdTooltip  = 'Sensitivity threshold in a range (0, 1) used for the detection of equal highs & lows\n\nLower values will return fewer but more pertinent results'
+SMC_showFairValueGapsTooltip        = 'Display fair values gaps on the chart'
+SMC_fairValueGapsThresholdTooltip   = 'Filter out non significant fair value gaps'
+SMC_fairValueGapsTimeframeTooltip   = 'Fair value gaps timeframe'
+SMC_fairValueGapsExtendTooltip      = 'Determine how many bars to extend the Fair Value Gap boxes on chart'
+SMC_showPremiumDiscountZonesTooltip = 'Display premium, discount, and equilibrium zones on chart'
+
+SMC_modeInput                       = input.string( SMC_HISTORICAL, 'Mode',                     group = SMC_SMART_GROUP,    tooltip = SMC_modeTooltip, options = [SMC_HISTORICAL, SMC_PRESENT])
+SMC_styleInput                      = input.string( SMC_COLORED,    'Style',                    group = SMC_SMART_GROUP,    tooltip = SMC_styleTooltip,options = [SMC_COLORED, SMC_MONOCHROME])
+SMC_showTrendInput                  = input(        false,          'Color Candles',            group = SMC_SMART_GROUP,    tooltip = SMC_showTrendTooltip)
+
+SMC_showInternalsInput              = input(        true,           'Show Internal Structure',  group = SMC_INTERNAL_GROUP, tooltip = SMC_showInternalsTooltip)
+SMC_showInternalBullInput           = input.string( SMC_ALL,        'Bullish Structure',        group = SMC_INTERNAL_GROUP, inline = 'SMC_ibull', options = [SMC_ALL,SMC_BOS,SMC_CHOCH])
+SMC_internalBullColorInput          = input(        SMC_GREEN,      '',                         group = SMC_INTERNAL_GROUP, inline = 'SMC_ibull')
+SMC_showInternalBearInput           = input.string( SMC_ALL,        'Bearish Structure' ,       group = SMC_INTERNAL_GROUP, inline = 'SMC_ibear', options = [SMC_ALL,SMC_BOS,SMC_CHOCH])
+SMC_internalBearColorInput          = input(        SMC_RED,        '',                         group = SMC_INTERNAL_GROUP, inline = 'SMC_ibear')
+SMC_internalFilterConfluenceInput   = input(        false,          'Confluence Filter',        group = SMC_INTERNAL_GROUP, tooltip = SMC_internalFilterConfluenceTooltip)
+SMC_internalStructureSize           = input.string( SMC_TINY,       'Internal Label Size',      group = SMC_INTERNAL_GROUP, options = [SMC_TINY,SMC_SMALL,SMC_NORMAL])
+
+SMC_showStructureInput              = input(        true,           'Show Swing Structure',     group = SMC_SWING_GROUP,    tooltip = SMC_showStructureTooltip)
+SMC_showSwingBullInput              = input.string( SMC_ALL,        'Bullish Structure',        group = SMC_SWING_GROUP,    inline = 'SMC_bull',    options = [SMC_ALL,SMC_BOS,SMC_CHOCH])
+SMC_swingBullColorInput             = input(        SMC_GREEN,      '',                         group = SMC_SWING_GROUP,    inline = 'SMC_bull')
+SMC_showSwingBearInput              = input.string( SMC_ALL,        'Bearish Structure',        group = SMC_SWING_GROUP,    inline = 'SMC_bear',    options = [SMC_ALL,SMC_BOS,SMC_CHOCH])
+SMC_swingBearColorInput             = input(        SMC_RED,        '',                         group = SMC_SWING_GROUP,    inline = 'SMC_bear')
+SMC_swingStructureSize              = input.string( SMC_SMALL,      'Swing Label Size',         group = SMC_SWING_GROUP,    options = [SMC_TINY,SMC_SMALL,SMC_NORMAL])
+SMC_showSwingsInput                 = input(        false,          'Show Swings Points',       group = SMC_SWING_GROUP,    tooltip = SMC_showSwingsTooltip,inline = 'SMC_swings')
+SMC_swingsLengthInput               = input.int(    50,             '',                         group = SMC_SWING_GROUP,    minval = 10,                inline = 'SMC_swings')
+SMC_showHighLowSwingsInput          = input(        true,           'Show Strong/Weak High/Low',group = SMC_SWING_GROUP,    tooltip = SMC_showHighLowSwingsTooltip)
+
+SMC_showInternalOrderBlocksInput    = input(        true,           'Internal Order Blocks' ,   group = SMC_BLOCKS_GROUP,   tooltip = SMC_showInternalOrderBlocksTooltip,   inline = 'SMC_iob')
+SMC_internalOrderBlocksSizeInput    = input.int(    5,              '',                         group = SMC_BLOCKS_GROUP,   minval = 1, maxval = 20,                    inline = 'SMC_iob')
+SMC_showSwingOrderBlocksInput       = input(        false,          'Swing Order Blocks',       group = SMC_BLOCKS_GROUP,   tooltip = SMC_showSwingOrderBlocksTooltip,      inline = 'SMC_ob')
+SMC_swingOrderBlocksSizeInput       = input.int(    5,              '',                         group = SMC_BLOCKS_GROUP,   minval = 1, maxval = 20,                    inline = 'SMC_ob') 
+SMC_orderBlockFilterInput           = input.string( 'Atr',          'Order Block Filter',       group = SMC_BLOCKS_GROUP,   tooltip = SMC_orderBlockFilterTooltip,          options = [SMC_ATR, SMC_RANGE])
+SMC_orderBlockMitigationInput       = input.string( SMC_HIGHLOW,    'Order Block Mitigation',   group = SMC_BLOCKS_GROUP,   tooltip = SMC_orderBlockMitigationTooltip,      options = [SMC_CLOSE,SMC_HIGHLOW])
+SMC_internalBullishOrderBlockColor  = input.color(color.new(#3179f5, 80), 'Internal Bullish OB',    group = SMC_BLOCKS_GROUP)
+SMC_internalBearishOrderBlockColor  = input.color(color.new(#f77c80, 80), 'Internal Bearish OB',    group = SMC_BLOCKS_GROUP)
+SMC_swingBullishOrderBlockColor     = input.color(color.new(#1848cc, 80), 'Bullish OB',             group = SMC_BLOCKS_GROUP)
+SMC_swingBearishOrderBlockColor     = input.color(color.new(#b22833, 80), 'Bearish OB',             group = SMC_BLOCKS_GROUP)
+
+SMC_showEqualHighsLowsInput         = input(        true,           'Equal High/Low',           group = SMC_EQUAL_GROUP,    tooltip = SMC_showEqualHighsLowsTooltip)
+SMC_equalHighsLowsLengthInput       = input.int(    3,              'Bars Confirmation',        group = SMC_EQUAL_GROUP,    tooltip = SMC_equalHighsLowsLengthTooltip,      minval = 1)
+SMC_equalHighsLowsThresholdInput    = input.float(  0.1,            'Threshold',                group = SMC_EQUAL_GROUP,    tooltip = SMC_equalHighsLowsThresholdTooltip,   minval = 0, maxval = 0.5, step = 0.1)
+SMC_equalHighsLowsSizeInput         = input.string( SMC_TINY,       'Label Size',               group = SMC_EQUAL_GROUP,    options = [SMC_TINY,SMC_SMALL,SMC_NORMAL])
+
+SMC_showFairValueGapsInput          = input(        false,          'Fair Value Gaps',          group = SMC_GAPS_GROUP,     tooltip = SMC_showFairValueGapsTooltip)
+SMC_fairValueGapsThresholdInput     = input(        true,           'Auto Threshold',           group = SMC_GAPS_GROUP,     tooltip = SMC_fairValueGapsThresholdTooltip)
+SMC_fairValueGapsTimeframeInput     = input.timeframe('',           'Timeframe',                group = SMC_GAPS_GROUP,     tooltip = SMC_fairValueGapsTimeframeTooltip)
+SMC_fairValueGapsBullColorInput     = input.color(color.new(#00ff68, 70), 'Bullish FVG' , group = SMC_GAPS_GROUP)
+SMC_fairValueGapsBearColorInput     = input.color(color.new(#ff0008, 70), 'Bearish FVG' , group = SMC_GAPS_GROUP)
+SMC_fairValueGapsExtendInput        = input.int(    1,              'Extend FVG',               group = SMC_GAPS_GROUP,     tooltip = SMC_fairValueGapsExtendTooltip,       minval = 0)
+
+SMC_showDailyLevelsInput            = input(        false,          'Daily',    group = SMC_LEVELS_GROUP,   inline = 'SMC_daily')
+SMC_dailyLevelsStyleInput           = input.string( SMC_SOLID,      '',         group = SMC_LEVELS_GROUP,   inline = 'SMC_daily',   options = [SMC_SOLID,SMC_DASHED,SMC_DOTTED])
+SMC_dailyLevelsColorInput           = input(        SMC_BLUE,       '',         group = SMC_LEVELS_GROUP,   inline = 'SMC_daily')
+SMC_showWeeklyLevelsInput           = input(        false,          'Weekly',   group = SMC_LEVELS_GROUP,   inline = 'SMC_weekly')
+SMC_weeklyLevelsStyleInput          = input.string( SMC_SOLID,      '',         group = SMC_LEVELS_GROUP,   inline = 'SMC_weekly',  options = [SMC_SOLID,SMC_DASHED,SMC_DOTTED])
+SMC_weeklyLevelsColorInput          = input(        SMC_BLUE,       '',         group = SMC_LEVELS_GROUP,   inline = 'SMC_weekly')
+SMC_showMonthlyLevelsInput          = input(        false,          'Monthly',   group = SMC_LEVELS_GROUP,   inline = 'SMC_monthly')
+SMC_monthlyLevelsStyleInput         = input.string( SMC_SOLID,      '',         group = SMC_LEVELS_GROUP,   inline = 'SMC_monthly', options = [SMC_SOLID,SMC_DASHED,SMC_DOTTED])
+SMC_monthlyLevelsColorInput         = input(        SMC_BLUE,       '',         group = SMC_LEVELS_GROUP,   inline = 'SMC_monthly')
+
+SMC_showPremiumDiscountZonesInput   = input(        false,          'Premium/Discount Zones',   group = SMC_ZONES_GROUP , tooltip = SMC_showPremiumDiscountZonesTooltip)
+SMC_premiumZoneColorInput           = input(        SMC_RED,        'Premium Zone',             group = SMC_ZONES_GROUP)
+SMC_equilibriumZoneColorInput       = input(        SMC_GRAY,       'Equilibrium Zone',         group = SMC_ZONES_GROUP)
+SMC_discountZoneColorInput          = input(        SMC_GREEN,      'Discount Zone',            group = SMC_ZONES_GROUP)
+
+//---------------------------------------------------------------------------------------------------------------------}
+// SMC DATA STRUCTURES & VARIABLES
+//---------------------------------------------------------------------------------------------------------------------{
+type SMC_alerts
+    bool internalBullishBOS         = false
+    bool internalBearishBOS         = false
+    bool internalBullishCHoCH       = false
+    bool internalBearishCHoCH       = false
+    bool swingBullishBOS            = false
+    bool swingBearishBOS            = false
+    bool swingBullishCHoCH          = false
+    bool swingBearishCHoCH          = false
+    bool internalBullishOrderBlock  = false
+    bool internalBearishOrderBlock  = false
+    bool swingBullishOrderBlock     = false
+    bool swingBearishOrderBlock     = false
+    bool equalHighs                 = false
+    bool equalLows                  = false
+    bool bullishFairValueGap        = false
+    bool bearishFairValueGap        = false
+
+type SMC_trailingExtremes
+    float top
+    float bottom
+    int barTime
+    int barIndex
+    int lastTopTime
+    int lastBottomTime
+
+type SMC_fairValueGap
+    float top
+    float bottom
+    int bias
+    box topBox
+    box bottomBox
+
+type SMC_trend
+    int bias    
+
+type SMC_equalDisplay
+    line l_ine      = na
+    label l_abel    = na
+
+type SMC_pivot
+    float currentLevel
+    float lastLevel
+    bool crossed
+    int barTime     = time
+    int barIndex    = bar_index
+
+type SMC_orderBlock
+    float barHigh
+    float barLow
+    int barTime    
+    int bias
+
+var SMC_pivot SMC_swingHigh                 = SMC_pivot.new(na,na,false)
+var SMC_pivot SMC_swingLow                  = SMC_pivot.new(na,na,false)
+var SMC_pivot SMC_internalHigh              = SMC_pivot.new(na,na,false)
+var SMC_pivot SMC_internalLow               = SMC_pivot.new(na,na,false)
+var SMC_pivot SMC_equalHigh                 = SMC_pivot.new(na,na,false)
+var SMC_pivot SMC_equalLow                  = SMC_pivot.new(na,na,false)
+var SMC_trend SMC_swingTrend                = SMC_trend.new(0)
+var SMC_trend SMC_internalTrend             = SMC_trend.new(0)
+var SMC_equalDisplay SMC_equalHighDisplay   = SMC_equalDisplay.new()
+var SMC_equalDisplay SMC_equalLowDisplay    = SMC_equalDisplay.new()
+var array<SMC_fairValueGap> SMC_fairValueGaps = array.new<SMC_fairValueGap>()
+var array<float> SMC_parsedHighs        = array.new<float>()
+var array<float> SMC_parsedLows         = array.new<float>()
+var array<float> SMC_highs              = array.new<float>()
+var array<float> SMC_lows               = array.new<float>()
+var array<int> SMC_times                = array.new<int>()
+var SMC_trailingExtremes SMC_trailing       = SMC_trailingExtremes.new()
+var array<SMC_orderBlock> SMC_swingOrderBlocks      = array.new<SMC_orderBlock>()
+var array<SMC_orderBlock> SMC_internalOrderBlocks   = array.new<SMC_orderBlock>()
+var array<box> SMC_swingOrderBlocksBoxes        = array.new<box>()
+var array<box> SMC_internalOrderBlocksBoxes     = array.new<box>()
+var SMC_swingBullishColor               = SMC_styleInput == SMC_MONOCHROME ? SMC_MONO_BULLISH : SMC_swingBullColorInput
+var SMC_swingBearishColor               = SMC_styleInput == SMC_MONOCHROME ? SMC_MONO_BEARISH : SMC_swingBearColorInput
+var SMC_fairValueGapBullishColor        = SMC_styleInput == SMC_MONOCHROME ? color.new(SMC_MONO_BULLISH,70) : SMC_fairValueGapsBullColorInput
+var SMC_fairValueGapBearishColor        = SMC_styleInput == SMC_MONOCHROME ? color.new(SMC_MONO_BEARISH,70) : SMC_fairValueGapsBearColorInput
+var SMC_premiumZoneColor                = SMC_styleInput == SMC_MONOCHROME ? SMC_MONO_BEARISH : SMC_premiumZoneColorInput
+var SMC_discountZoneColor               = SMC_styleInput == SMC_MONOCHROME ? SMC_MONO_BULLISH : SMC_discountZoneColorInput 
+varip int SMC_currentBarIndex           = bar_index
+varip int SMC_lastBarIndex              = bar_index
+SMC_alerts SMC_currentAlerts                = SMC_alerts.new()
+var SMC_initialTime                     = time
+
+if barstate.isfirst
+    if SMC_showSwingOrderBlocksInput
+        for index = 1 to SMC_swingOrderBlocksSizeInput
+            SMC_swingOrderBlocksBoxes.push(box.new(na,na,na,na,xloc = xloc.bar_time,extend = extend.right))
+    if SMC_showInternalOrderBlocksInput
+        for index = 1 to SMC_internalOrderBlocksSizeInput
+            SMC_internalOrderBlocksBoxes.push(box.new(na,na,na,na,xloc = xloc.bar_time,extend = extend.right))
+
+SMC_bearishOrderBlockMitigationSource   = SMC_orderBlockMitigationInput == SMC_CLOSE ? close : high
+SMC_bullishOrderBlockMitigationSource   = SMC_orderBlockMitigationInput == SMC_CLOSE ? close : low
+SMC_atrMeasure                          = ta.atr(200)
+SMC_volatilityMeasure                   = SMC_orderBlockFilterInput == SMC_ATR ? SMC_atrMeasure : ta.cum(ta.tr)/bar_index
+SMC_highVolatilityBar                   = (high - low) >= (2 * SMC_volatilityMeasure)
+SMC_parsedHigh                          = SMC_highVolatilityBar ? low : high
+SMC_parsedLow                           = SMC_highVolatilityBar ? high : low
+
+SMC_parsedHighs.push(SMC_parsedHigh)
+SMC_parsedLows.push(SMC_parsedLow)
+SMC_highs.push(high)
+SMC_lows.push(low)
+SMC_times.push(time)
+
+//---------------------------------------------------------------------------------------------------------------------}
+// SMC USER-DEFINED FUNCTIONS
+//---------------------------------------------------------------------------------------------------------------------{
+SMC_leg(int size) =>
+    var leg     = 0    
+    newLegHigh  = high[size] > ta.highest( size)
+    newLegLow   = low[size]  < ta.lowest(  size)
+    
+    if newLegHigh
+        leg := SMC_BEARISH_LEG
+    else if newLegLow
+        leg := SMC_BULLISH_LEG
+    leg
+
+SMC_startOfNewLeg(int leg)      => ta.change(leg) != 0
+SMC_startOfBearishLeg(int leg)  => ta.change(leg) == -1
+SMC_startOfBullishLeg(int leg)  => ta.change(leg) == +1
+
+SMC_drawLabel(int labelTime, float labelPrice, string tag, color labelColor, string labelStyle) =>    
+    var label l_abel = na
+
+    if SMC_modeInput == SMC_PRESENT
+        l_abel.delete()
+
+    l_abel := label.new(chart.point.new(labelTime,na,labelPrice),tag,xloc.bar_time,color=color(na),textcolor=labelColor,style = labelStyle,size = size.small)
+
+SMC_drawEqualHighLow(SMC_pivot p_ivot, float level, int size, bool equalHigh) =>
+    SMC_equalDisplay e_qualDisplay = equalHigh ? SMC_equalHighDisplay : SMC_equalLowDisplay
+    
+    string tag          = 'EQL'
+    color equalColor    = SMC_swingBullishColor
+    string labelStyle   = label.style_label_up
+
+    if equalHigh
+        tag         := 'EQH'
+        equalColor  := SMC_swingBearishColor
+        labelStyle  := label.style_label_down
+
+    if SMC_modeInput == SMC_PRESENT
+        line.delete(    e_qualDisplay.l_ine)
+        label.delete(   e_qualDisplay.l_abel)
+        
+    e_qualDisplay.l_ine     := line.new(chart.point.new(p_ivot.barTime,na,p_ivot.currentLevel), chart.point.new(time[size],na,level), xloc = xloc.bar_time, color = equalColor, style = line.style_dotted)
+    labelPosition           = math.round(0.5*(p_ivot.barIndex + bar_index - size))
+    e_qualDisplay.l_abel    := label.new(chart.point.new(na,labelPosition,level), tag, xloc.bar_index, color = color(na), textcolor = equalColor, style = labelStyle, size = SMC_equalHighsLowsSizeInput)
+
+SMC_getCurrentStructure(int size,bool equalHighLow = false, bool internal = false) =>        
+    currentLeg              = SMC_leg(size)
+    newPivot                = SMC_startOfNewLeg(currentLeg)
+    pivotLow                = SMC_startOfBullishLeg(currentLeg)
+    pivotHigh               = SMC_startOfBearishLeg(currentLeg)
+
+    if newPivot
+        if pivotLow
+            SMC_pivot p_ivot    = equalHighLow ? SMC_equalLow : internal ? SMC_internalLow : SMC_swingLow    
+
+            if equalHighLow and math.abs(p_ivot.currentLevel - low[size]) < SMC_equalHighsLowsThresholdInput * SMC_atrMeasure                
+                SMC_drawEqualHighLow(p_ivot, low[size], size, false)
+                SMC_currentAlerts.equalLows := true
+
+            p_ivot.lastLevel    := p_ivot.currentLevel
+            p_ivot.currentLevel := low[size]
+            p_ivot.crossed      := false
+            p_ivot.barTime      := time[size]
+            p_ivot.barIndex     := bar_index[size]
+
+            if not equalHighLow and not internal
+                SMC_trailing.bottom         := p_ivot.currentLevel
+                SMC_trailing.barTime        := p_ivot.barTime
+                SMC_trailing.barIndex       := p_ivot.barIndex
+                SMC_trailing.lastBottomTime := p_ivot.barTime
+
+            if SMC_showSwingsInput and not internal and not equalHighLow
+                SMC_drawLabel(time[size], p_ivot.currentLevel, p_ivot.currentLevel < p_ivot.lastLevel ? 'LL' : 'HL', SMC_swingBullishColor, label.style_label_up)            
+        else
+            SMC_pivot p_ivot = equalHighLow ? SMC_equalHigh : internal ? SMC_internalHigh : SMC_swingHigh
+
+            if equalHighLow and math.abs(p_ivot.currentLevel - high[size]) < SMC_equalHighsLowsThresholdInput * SMC_atrMeasure
+                SMC_drawEqualHighLow(p_ivot,high[size],size,true)
+                SMC_currentAlerts.equalHighs := true               
+
+            p_ivot.lastLevel    := p_ivot.currentLevel
+            p_ivot.currentLevel := high[size]
+            p_ivot.crossed      := false
+            p_ivot.barTime      := time[size]
+            p_ivot.barIndex     := bar_index[size]
+
+            if not equalHighLow and not internal
+                SMC_trailing.top            := p_ivot.currentLevel
+                SMC_trailing.barTime        := p_ivot.barTime
+                SMC_trailing.barIndex       := p_ivot.barIndex
+                SMC_trailing.lastTopTime    := p_ivot.barTime
+
+            if SMC_showSwingsInput and not internal and not equalHighLow
+                SMC_drawLabel(time[size], p_ivot.currentLevel, p_ivot.currentLevel > p_ivot.lastLevel ? 'HH' : 'LH', SMC_swingBearishColor, label.style_label_down)
+                
+SMC_drawStructure(SMC_pivot p_ivot, string tag, color structureColor, string lineStyle, string labelStyle, string labelSize) =>    
+    var line l_ine      = line.new(na,na,na,na,xloc = xloc.bar_time)
+    var label l_abel    = label.new(na,na)
+
+    if SMC_modeInput == SMC_PRESENT
+        l_ine.delete()
+        l_abel.delete()
+
+    l_ine   := line.new(chart.point.new(p_ivot.barTime,na,p_ivot.currentLevel), chart.point.new(time,na,p_ivot.currentLevel), xloc.bar_time, color=structureColor, style=lineStyle)
+    l_abel  := label.new(chart.point.new(na,math.round(0.5*(p_ivot.barIndex+bar_index)),p_ivot.currentLevel), tag, xloc.bar_index, color=color(na), textcolor=structureColor, style=labelStyle, size = labelSize)
+
+SMC_deleteOrderBlocks(bool internal = false) =>
+    array<SMC_orderBlock> orderBlocks = internal ? SMC_internalOrderBlocks : SMC_swingOrderBlocks
+
+    for [index,eachOrderBlock] in orderBlocks
+        bool crossedOderBlock = false
+        
+        if SMC_bearishOrderBlockMitigationSource > eachOrderBlock.barHigh and eachOrderBlock.bias == SMC_BEARISH
+            crossedOderBlock := true
+            if internal
+                SMC_currentAlerts.internalBearishOrderBlock := true
+            else
+                SMC_currentAlerts.swingBearishOrderBlock    := true
+        else if SMC_bullishOrderBlockMitigationSource < eachOrderBlock.barLow and eachOrderBlock.bias == SMC_BULLISH
+            crossedOderBlock := true
+            if internal
+                SMC_currentAlerts.internalBullishOrderBlock := true
+            else
+                SMC_currentAlerts.swingBullishOrderBlock    := true
+        if crossedOderBlock                    
+            orderBlocks.remove(index)            
+
+SMC_storeOrdeBlock(SMC_pivot p_ivot,bool internal = false,int bias) =>
+    if (not internal and SMC_showSwingOrderBlocksInput) or (internal and SMC_showInternalOrderBlocksInput)
+
+        array<float> a_rray = na
+        int parsedIndex = na
+
+        if bias == SMC_BEARISH
+            a_rray      := SMC_parsedHighs.slice(p_ivot.barIndex,bar_index)
+            parsedIndex := p_ivot.barIndex + a_rray.indexof(a_rray.max())  
+        else
+            a_rray      := SMC_parsedLows.slice(p_ivot.barIndex,bar_index)
+            parsedIndex := p_ivot.barIndex + a_rray.indexof(a_rray.min())                        
+
+        SMC_orderBlock o_rderBlock          = SMC_orderBlock.new(SMC_parsedHighs.get(parsedIndex), SMC_parsedLows.get(parsedIndex), SMC_times.get(parsedIndex),bias)
+        array<SMC_orderBlock> orderBlocks   = internal ? SMC_internalOrderBlocks : SMC_swingOrderBlocks
+        
+        if orderBlocks.size() >= 100
+            orderBlocks.pop()
+        orderBlocks.unshift(o_rderBlock)
+
+SMC_drawOrderBlocks(bool internal = false) =>        
+    array<SMC_orderBlock> orderBlocks = internal ? SMC_internalOrderBlocks : SMC_swingOrderBlocks
+    orderBlocksSize = orderBlocks.size()
+
+    if orderBlocksSize > 0        
+        maxOrderBlocks                      = internal ? SMC_internalOrderBlocksSizeInput : SMC_swingOrderBlocksSizeInput
+        array<SMC_orderBlock> parsedOrdeBlocks  = orderBlocks.slice(0, math.min(maxOrderBlocks,orderBlocksSize))
+        array<box> b_oxes                   = internal ? SMC_internalOrderBlocksBoxes : SMC_swingOrderBlocksBoxes        
+
+        for [index,eachOrderBlock] in parsedOrdeBlocks
+            orderBlockColor = SMC_styleInput == SMC_MONOCHROME ? (eachOrderBlock.bias == SMC_BEARISH ? color.new(SMC_MONO_BEARISH,80) : color.new(SMC_MONO_BULLISH,80)) : internal ? (eachOrderBlock.bias == SMC_BEARISH ? SMC_internalBearishOrderBlockColor : SMC_internalBullishOrderBlockColor) : (eachOrderBlock.bias == SMC_BEARISH ? SMC_swingBearishOrderBlockColor : SMC_swingBullishOrderBlockColor)
+
+            box b_ox        = b_oxes.get(index)
+            b_ox.set_top_left_point(    chart.point.new(eachOrderBlock.barTime,na,eachOrderBlock.barHigh))
+            b_ox.set_bottom_right_point(chart.point.new(last_bar_time,na,eachOrderBlock.barLow))        
+            b_ox.set_border_color(      internal ? na : orderBlockColor)
+            b_ox.set_bgcolor(           orderBlockColor)
+
+SMC_displayStructure(bool internal = false) =>
+    var bullishBar = true
+    var bearishBar = true
+
+    if SMC_internalFilterConfluenceInput
+        bullishBar := high - math.max(close, open) > math.min(close, open - low)
+        bearishBar := high - math.max(close, open) < math.min(close, open - low)
+    
+    SMC_pivot p_ivot    = internal ? SMC_internalHigh : SMC_swingHigh
+    SMC_trend t_rend    = internal ? SMC_internalTrend : SMC_swingTrend
+
+    lineStyle       = internal ? line.style_dashed : line.style_solid
+    labelSize       = internal ? SMC_internalStructureSize : SMC_swingStructureSize
+
+    extraCondition  = internal ? SMC_internalHigh.currentLevel != SMC_swingHigh.currentLevel and bullishBar : true
+    bullishColor    = SMC_styleInput == SMC_MONOCHROME ? SMC_MONO_BULLISH : internal ? SMC_internalBullColorInput : SMC_swingBullColorInput
+
+    if ta.crossover(close,p_ivot.currentLevel) and not p_ivot.crossed and extraCondition
+        string tag = t_rend.bias == SMC_BEARISH ? SMC_CHOCH : SMC_BOS
+
+        if internal
+            SMC_currentAlerts.internalBullishCHoCH  := tag == SMC_CHOCH
+            SMC_currentAlerts.internalBullishBOS    := tag == SMC_BOS
+        else
+            SMC_currentAlerts.swingBullishCHoCH     := tag == SMC_CHOCH
+            SMC_currentAlerts.swingBullishBOS       := tag == SMC_BOS
+
+        p_ivot.crossed  := true
+        t_rend.bias     := SMC_BULLISH
+
+        displayCondition = internal ? SMC_showInternalsInput and (SMC_showInternalBullInput == SMC_ALL or (SMC_showInternalBullInput == SMC_BOS and tag != SMC_CHOCH) or (SMC_showInternalBullInput == SMC_CHOCH and tag == SMC_CHOCH)) : SMC_showStructureInput and (SMC_showSwingBullInput == SMC_ALL or (SMC_showSwingBullInput == SMC_BOS and tag != SMC_CHOCH) or (SMC_showSwingBullInput == SMC_CHOCH and tag == SMC_CHOCH))
+
+        if displayCondition                        
+            SMC_drawStructure(p_ivot,tag,bullishColor,lineStyle,label.style_label_down,labelSize)
+
+        if (internal and SMC_showInternalOrderBlocksInput) or (not internal and SMC_showSwingOrderBlocksInput)
+            SMC_storeOrdeBlock(p_ivot,internal,SMC_BULLISH)
+
+    p_ivot          := internal ? SMC_internalLow : SMC_swingLow    
+    extraCondition  := internal ? SMC_internalLow.currentLevel != SMC_swingLow.currentLevel and bearishBar : true
+    bearishColor    = SMC_styleInput == SMC_MONOCHROME ? SMC_MONO_BEARISH : internal ? SMC_internalBearColorInput : SMC_swingBearColorInput
+
+    if ta.crossunder(close,p_ivot.currentLevel) and not p_ivot.crossed and extraCondition
+        string tag = t_rend.bias == SMC_BULLISH ? SMC_CHOCH : SMC_BOS
+
+        if internal
+            SMC_currentAlerts.internalBearishCHoCH  := tag == SMC_CHOCH
+            SMC_currentAlerts.internalBearishBOS    := tag == SMC_BOS
+        else
+            SMC_currentAlerts.swingBearishCHoCH     := tag == SMC_CHOCH
+            SMC_currentAlerts.swingBearishBOS       := tag == SMC_BOS
+
+        p_ivot.crossed := true
+        t_rend.bias := SMC_BEARISH
+
+        displayCondition = internal ? SMC_showInternalsInput and (SMC_showInternalBearInput == SMC_ALL or (SMC_showInternalBearInput == SMC_BOS and tag != SMC_CHOCH) or (SMC_showInternalBearInput == SMC_CHOCH and tag == SMC_CHOCH)) : SMC_showStructureInput and (SMC_showSwingBearInput == SMC_ALL or (SMC_showSwingBearInput == SMC_BOS and tag != SMC_CHOCH) or (SMC_showSwingBearInput == SMC_CHOCH and tag == SMC_CHOCH))
+        
+        if displayCondition                        
+            SMC_drawStructure(p_ivot,tag,bearishColor,lineStyle,label.style_label_up,labelSize)
+
+        if (internal and SMC_showInternalOrderBlocksInput) or (not internal and SMC_showSwingOrderBlocksInput)
+            SMC_storeOrdeBlock(p_ivot,internal,SMC_BEARISH)
+
+SMC_fairValueGapBox(leftTime,rightTime,topPrice,bottomPrice,boxColor) => box.new(chart.point.new(leftTime,na,topPrice),chart.point.new(rightTime + SMC_fairValueGapsExtendInput * (time-time[1]),na,bottomPrice), xloc=xloc.bar_time, border_color = boxColor, bgcolor = boxColor)
+
+SMC_deleteFairValueGaps() =>
+    for [index,eachFairValueGap] in SMC_fairValueGaps
+        if (low < eachFairValueGap.bottom and eachFairValueGap.bias == SMC_BULLISH) or (high > eachFairValueGap.top and eachFairValueGap.bias == SMC_BEARISH)
+            eachFairValueGap.topBox.delete()
+            eachFairValueGap.bottomBox.delete()
+            SMC_fairValueGaps.remove(index)
+    
+SMC_drawFairValueGaps() => 
+    [lastClose, lastOpen, lastTime, currentHigh, currentLow, currentTime, last2High, last2Low] = request.security(syminfo.tickerid, SMC_fairValueGapsTimeframeInput, [close[1], open[1], time[1], high[0], low[0], time[0], high[2], low[2]],lookahead = barmerge.lookahead_on)
+
+    barDeltaPercent     = (lastClose - lastOpen) / (lastOpen * 100)
+    newTimeframe        = timeframe.change(SMC_fairValueGapsTimeframeInput)
+    threshold           = SMC_fairValueGapsThresholdInput ? ta.cum(math.abs(newTimeframe ? barDeltaPercent : 0)) / bar_index * 2 : 0
+
+    bullishFairValueGap = currentLow > last2High and lastClose > last2High and barDeltaPercent > threshold and newTimeframe
+    bearishFairValueGap = currentHigh < last2Low and lastClose < last2Low and -barDeltaPercent > threshold and newTimeframe
+
+    if bullishFairValueGap
+        SMC_currentAlerts.bullishFairValueGap := true
+        SMC_fairValueGaps.unshift(SMC_fairValueGap.new(currentLow,last2High,SMC_BULLISH,SMC_fairValueGapBox(lastTime,currentTime,currentLow,math.avg(currentLow,last2High),SMC_fairValueGapBullishColor),SMC_fairValueGapBox(lastTime,currentTime,math.avg(currentLow,last2High),last2High,SMC_fairValueGapBullishColor)))
+    if bearishFairValueGap
+        SMC_currentAlerts.bearishFairValueGap := true
+        SMC_fairValueGaps.unshift(SMC_fairValueGap.new(currentHigh,last2Low,SMC_BEARISH,SMC_fairValueGapBox(lastTime,currentTime,currentHigh,math.avg(currentHigh,last2Low),SMC_fairValueGapBearishColor),SMC_fairValueGapBox(lastTime,currentTime,math.avg(currentHigh,last2Low),last2Low,SMC_fairValueGapBearishColor)))
+
+SMC_getStyle(string style) =>
+    switch style
+        SMC_SOLID => line.style_solid
+        SMC_DASHED => line.style_dashed
+        SMC_DOTTED => line.style_dotted
+
+SMC_drawLevels(string timeframe, bool sameTimeframe, string style, color levelColor) =>
+    [topLevel, bottomLevel, leftTime, rightTime] = request.security(syminfo.tickerid, timeframe, [high[1], low[1], time[1], time],lookahead = barmerge.lookahead_on)
+
+    float parsedTop         = sameTimeframe ? high : topLevel
+    float parsedBottom      = sameTimeframe ? low : bottomLevel    
+
+    int parsedLeftTime      = sameTimeframe ? time : leftTime
+    int parsedRightTime     = sameTimeframe ? time : rightTime
+
+    int parsedTopTime       = time
+    int parsedBottomTime    = time
+
+    if not sameTimeframe
+        int leftIndex               = SMC_times.binary_search_rightmost(parsedLeftTime)
+        int rightIndex              = SMC_times.binary_search_rightmost(parsedRightTime)
+
+        array<int> timeArray        = SMC_times.slice(leftIndex,rightIndex)
+        array<float> topArray       = SMC_highs.slice(leftIndex,rightIndex)
+        array<float> bottomArray    = SMC_lows.slice(leftIndex,rightIndex)
+
+        parsedTopTime               := timeArray.size() > 0 ? timeArray.get(topArray.indexof(topArray.max())) : SMC_initialTime
+        parsedBottomTime            := timeArray.size() > 0 ? timeArray.get(bottomArray.indexof(bottomArray.min())) : SMC_initialTime
+
+    var line topLine        = line.new(na, na, na, na, xloc = xloc.bar_time, color = levelColor, style = SMC_getStyle(style))
+    var line bottomLine     = line.new(na, na, na, na, xloc = xloc.bar_time, color = levelColor, style = SMC_getStyle(style))
+    var label topLabel      = label.new(na, na, xloc = xloc.bar_time, text = str.format('P{0}H',timeframe), color=color(na), textcolor = levelColor, size = size.small, style = label.style_label_left)
+    var label bottomLabel   = label.new(na, na, xloc = xloc.bar_time, text = str.format('P{0}L',timeframe), color=color(na), textcolor = levelColor, size = size.small, style = label.style_label_left)
+
+    topLine.set_first_point(    chart.point.new(parsedTopTime,na,parsedTop))
+    topLine.set_second_point(   chart.point.new(last_bar_time + 20 * (time-time[1]),na,parsedTop))   
+    topLabel.set_point(         chart.point.new(last_bar_time + 20 * (time-time[1]),na,parsedTop))
+
+    bottomLine.set_first_point( chart.point.new(parsedBottomTime,na,parsedBottom))    
+    bottomLine.set_second_point(chart.point.new(last_bar_time + 20 * (time-time[1]),na,parsedBottom))
+    bottomLabel.set_point(      chart.point.new(last_bar_time + 20 * (time-time[1]),na,parsedBottom))
+
+SMC_higherTimeframe(string timeframe) => timeframe.in_seconds() > timeframe.in_seconds(timeframe)
+
+SMC_updateTrailingExtremes() =>
+    SMC_trailing.top            := math.max(high,SMC_trailing.top)
+    SMC_trailing.lastTopTime    := SMC_trailing.top == high ? time : SMC_trailing.lastTopTime
+    SMC_trailing.bottom         := math.min(low,SMC_trailing.bottom)
+    SMC_trailing.lastBottomTime := SMC_trailing.bottom == low ? time : SMC_trailing.lastBottomTime
+
+SMC_drawHighLowSwings() =>
+    var line topLine        = line.new(na, na, na, na, color = SMC_swingBearishColor, xloc = xloc.bar_time)
+    var line bottomLine     = line.new(na, na, na, na, color = SMC_swingBullishColor, xloc = xloc.bar_time)
+    var label topLabel      = label.new(na, na, color=color(na), textcolor = SMC_swingBearishColor, xloc = xloc.bar_time, style = label.style_label_down, size = size.tiny)
+    var label bottomLabel   = label.new(na, na, color=color(na), textcolor = SMC_swingBullishColor, xloc = xloc.bar_time, style = label.style_label_up, size = size.tiny)
+
+    rightTimeBar            = last_bar_time + 20 * (time - time[1])
+
+    topLine.set_first_point(    chart.point.new(SMC_trailing.lastTopTime, na, SMC_trailing.top))
+    topLine.set_second_point(   chart.point.new(rightTimeBar, na, SMC_trailing.top))
+    topLabel.set_point(         chart.point.new(rightTimeBar, na, SMC_trailing.top))
+    topLabel.set_text(          SMC_swingTrend.bias == SMC_BEARISH ? 'Strong High' : 'Weak High')
+
+    bottomLine.set_first_point( chart.point.new(SMC_trailing.lastBottomTime, na, SMC_trailing.bottom))
+    bottomLine.set_second_point(chart.point.new(rightTimeBar, na, SMC_trailing.bottom))
+    bottomLabel.set_point(      chart.point.new(rightTimeBar, na, SMC_trailing.bottom))
+    bottomLabel.set_text(       SMC_swingTrend.bias == SMC_BULLISH ? 'Strong Low' : 'Weak Low')
+
+SMC_drawZone(float labelLevel, int labelIndex, float top, float bottom, string tag, color zoneColor, string style) =>
+    var label l_abel    = label.new(na,na,text = tag, color=color(na),textcolor = zoneColor, style = style, size = size.small)
+    var box b_ox        = box.new(na,na,na,na,bgcolor = color.new(zoneColor,80),border_color = color(na), xloc = xloc.bar_time)
+
+    b_ox.set_top_left_point(    chart.point.new(SMC_trailing.barTime,na,top))
+    b_ox.set_bottom_right_point(chart.point.new(last_bar_time,na,bottom))
+
+    l_abel.set_point(           chart.point.new(na,labelIndex,labelLevel))
+
+SMC_drawPremiumDiscountZones() =>
+    SMC_drawZone(SMC_trailing.top, math.round(0.5*(SMC_trailing.barIndex + last_bar_index)), SMC_trailing.top, 0.95*SMC_trailing.top + 0.05*SMC_trailing.bottom, 'Premium', SMC_premiumZoneColor, label.style_label_down)
+
+    equilibriumLevel = math.avg(SMC_trailing.top, SMC_trailing.bottom)
+    SMC_drawZone(equilibriumLevel, last_bar_index, 0.525*SMC_trailing.top + 0.475*SMC_trailing.bottom, 0.525*SMC_trailing.bottom + 0.475*SMC_trailing.top, 'Equilibrium', SMC_equilibriumZoneColorInput, label.style_label_left)
+
+    SMC_drawZone(SMC_trailing.bottom, math.round(0.5*(SMC_trailing.barIndex + last_bar_index)), 0.95*SMC_trailing.bottom + 0.05*SMC_trailing.top, SMC_trailing.bottom, 'Discount', SMC_discountZoneColor, label.style_label_up)
+
+//---------------------------------------------------------------------------------------------------------------------}
+// SMC MUTABLE VARIABLES & EXECUTION
+//---------------------------------------------------------------------------------------------------------------------{
+SMC_parsedOpen  = SMC_showTrendInput ? open : na
+SMC_candleColor = SMC_internalTrend.bias == SMC_BULLISH ? SMC_swingBullishColor : SMC_swingBearishColor
+plotcandle(SMC_parsedOpen,high,low,close,color = SMC_candleColor, wickcolor = SMC_candleColor, bordercolor = SMC_candleColor)
+
+if SMC_showHighLowSwingsInput or SMC_showPremiumDiscountZonesInput
+    SMC_updateTrailingExtremes()
+
+    if SMC_showHighLowSwingsInput
+        SMC_drawHighLowSwings()
+
+    if SMC_showPremiumDiscountZonesInput
+        SMC_drawPremiumDiscountZones()
+
+if SMC_showFairValueGapsInput
+    SMC_deleteFairValueGaps()
+
+SMC_getCurrentStructure(SMC_swingsLengthInput,false)
+SMC_getCurrentStructure(5,false,true)
+
+if SMC_showEqualHighsLowsInput
+    SMC_getCurrentStructure(SMC_equalHighsLowsLengthInput,true)
+
+if SMC_showInternalsInput or SMC_showInternalOrderBlocksInput or SMC_showTrendInput
+    SMC_displayStructure(true)
+
+if SMC_showStructureInput or SMC_showSwingOrderBlocksInput or SMC_showHighLowSwingsInput
+    SMC_displayStructure()
+
+if SMC_showInternalOrderBlocksInput
+    SMC_deleteOrderBlocks(true)
+
+if SMC_showSwingOrderBlocksInput
+    SMC_deleteOrderBlocks()
+
+if SMC_showFairValueGapsInput
+    SMC_drawFairValueGaps()
+
+if barstate.islastconfirmedhistory or barstate.islast
+    if SMC_showInternalOrderBlocksInput        
+        SMC_drawOrderBlocks(true)
+        
+    if SMC_showSwingOrderBlocksInput        
+        SMC_drawOrderBlocks()
+
+SMC_lastBarIndex    := SMC_currentBarIndex
+SMC_currentBarIndex := bar_index
+SMC_newBar          = SMC_currentBarIndex != SMC_lastBarIndex
+
+if barstate.islastconfirmedhistory or (barstate.isrealtime and SMC_newBar)
+    if SMC_showDailyLevelsInput and not SMC_higherTimeframe('D')
+        SMC_drawLevels('D',timeframe.isdaily,SMC_dailyLevelsStyleInput,SMC_dailyLevelsColorInput)
+
+    if SMC_showWeeklyLevelsInput and not SMC_higherTimeframe('W')
+        SMC_drawLevels('W',timeframe.isweekly,SMC_weeklyLevelsStyleInput,SMC_weeklyLevelsColorInput)
+
+    if SMC_showMonthlyLevelsInput and not SMC_higherTimeframe('M')
+        SMC_drawLevels('M',timeframe.ismonthly,SMC_monthlyLevelsStyleInput,SMC_monthlyLevelsColorInput)
+
+//---------------------------------------------------------------------------------------------------------------------}
+// SMC ALERTS
+//---------------------------------------------------------------------------------------------------------------------{
+alertcondition(SMC_currentAlerts.internalBullishBOS,        'SMC: Internal Bullish BOS',         'Internal Bullish BOS formed')
+alertcondition(SMC_currentAlerts.internalBullishCHoCH,      'SMC: Internal Bullish CHoCH',       'Internal Bullish CHoCH formed')
+alertcondition(SMC_currentAlerts.internalBearishBOS,        'SMC: Internal Bearish BOS',         'Internal Bearish BOS formed')
+alertcondition(SMC_currentAlerts.internalBearishCHoCH,      'SMC: Internal Bearish CHoCH',       'Internal Bearish CHoCH formed')
+
+alertcondition(SMC_currentAlerts.swingBullishBOS,           'SMC: Bullish BOS',                  'Internal Bullish BOS formed')
+alertcondition(SMC_currentAlerts.swingBullishCHoCH,         'SMC: Bullish CHoCH',                'Internal Bullish CHoCH formed')
+alertcondition(SMC_currentAlerts.swingBearishBOS,           'SMC: Bearish BOS',                  'Bearish BOS formed')
+alertcondition(SMC_currentAlerts.swingBearishCHoCH,         'SMC: Bearish CHoCH',                'Bearish CHoCH formed')
+
+alertcondition(SMC_currentAlerts.internalBullishOrderBlock, 'SMC: Bullish Internal OB Breakout', 'Price broke bullish internal OB')
+alertcondition(SMC_currentAlerts.internalBearishOrderBlock, 'SMC: Bearish Internal OB Breakout', 'Price broke bearish internal OB')
+alertcondition(SMC_currentAlerts.swingBullishOrderBlock,    'SMC: Bullish Swing OB Breakout',    'Price broke bullish swing OB')
+alertcondition(SMC_currentAlerts.swingBearishOrderBlock,    'SMC: Bearish Swing OB Breakout',    'Price broke bearish swing OB')
+
+alertcondition(SMC_currentAlerts.equalHighs,                'SMC: Equal Highs',                  'Equal highs detected')
+alertcondition(SMC_currentAlerts.equalLows,                 'SMC: Equal Lows',                   'Equal lows detected')
+
+alertcondition(SMC_currentAlerts.bullishFairValueGap,       'SMC: Bullish FVG',                  'Bullish FVG formed')
+alertcondition(SMC_currentAlerts.bearishFairValueGap,       'SMC: Bearish FVG',                  'Bearish FVG formed')
+
+//---------------------------------------------------------------------------------------------------------------------}
+
+// This work is licensed under a Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0) https://creativecommons.org/licenses/by-nc-sa/4.0/
+// © LuxAlgo
+
+//---------------------------------------------------------------------------------------------------------------------}
+// SES Constants
+//---------------------------------------------------------------------------------------------------------------------{
+color SES_BULL_COLOR         = #089981
+color SES_BEAR_COLOR         = #f23645
+color SES_DATA               = #DBDBDB
+color SES_HEADERS            = #808080
+color SES_BACKGROUND         = #161616
+color SES_BORDERS            = #2E2E2E
+
+string SES_TOP_RIGHT         = "Top Right"
+string SES_BOTTOM_RIGHT      = "Bottom Right"
+string SES_BOTTOM_LEFT       = "Bottom Left"
+
+string SES_TINY              = "Tiny"
+string SES_SMALL             = "Small"
+string SES_NORMAL            = "Normal"
+string SES_LARGE             = "Large"
+string SES_HUGE              = "Huge"
+
+string SES_SESSION_A_GROUP   = "SES: Session A"
+string SES_SESSION_B_GROUP   = "SES: Session B"
+string SES_SESSION_C_GROUP   = "SES: Session C"
+string SES_SESSION_D_GROUP   = "SES: Session D"
+string SES_TIMEZONE_GROUP    = "SES: Timezone"
+string SES_RANGES_GROUP      = "SES: Ranges Settings"
+string SES_STYLE_GROUP       = "SES: Style"
+string SES_DASHBOARD_GROUP   = "SES: Dashboard"
+string SES_DIVIDERS_GROUP    = "SES: Dividers"
+
+string SES_showSessionTooltip        = "Enable or disable this session and all of its optional displays."
+string SES_sessionNameTooltip        = "Set the name displayed for this session."
+string SES_sessionTimeTooltip        = "Set the session's start and end times."
+string SES_sessionRangeTooltip       = "Draw a box around the high-to-low range formed during the session."
+string SES_sessionTrendlineTooltip   = "Draw a linear-regression trendline during the session."
+string SES_sessionMeanTooltip        = "Draw the running arithmetic mean during the session."
+string SES_sessionVwapTooltip        = "Plot the running volume-weighted average price during the session."
+string SES_sessionMaxMinTooltip      = "Extend the completed session's maximum and minimum until the next session begins."
+string SES_sessionColorTooltip       = "Select the color used for this session's visuals."
+string SES_timezoneOffsetTooltip     = "Set the fixed UTC offset used to interpret all session times."
+string SES_exchangeTimezoneTooltip   = "Use the symbol's exchange timezone instead of the fixed UTC offset."
+string SES_rangeTransparencyTooltip  = "Set the transparency of session range boxes from 0 (opaque) to 100 (invisible)."
+string SES_rangeOutlineTooltip       = "Show a dotted outline around each session range box."
+string SES_rangeLabelTooltip         = "Show the session name above each range box."
+string SES_dashboardTooltip          = "Enable or disable the dashboard."
+string SES_advancedDashboardTooltip  = "Add trend, cumulative volume, and volatility statistics to the dashboard."
+string SES_dashboardPositionTooltip  = "Select the dashboard location."
+string SES_dashboardSizeTooltip      = "Select the dashboard text size."
+string SES_sessionDividerTooltip     = "Mark active session bars and session boundaries along the bottom of the chart."
+string SES_dayDividerTooltip         = "Draw a dashed divider and weekday label when a new day begins."
+
+//---------------------------------------------------------------------------------------------------------------------}
+// SES Inputs
+//---------------------------------------------------------------------------------------------------------------------{
+bool SES_showSessionAInput       = input.bool(true, "Enable", group = SES_SESSION_A_GROUP, tooltip = SES_showSessionTooltip, inline = "SES_sessionA")
+string SES_sessionANameInput     = input.string("New York", "Name", group = SES_SESSION_A_GROUP, tooltip = SES_sessionNameTooltip, inline = "SES_sessionA")
+string SES_sessionATimeInput     = input.session("1300-2200", "Hours", group = SES_SESSION_A_GROUP, tooltip = SES_sessionTimeTooltip)
+bool SES_sessionARangeInput      = input.bool(true, "Range", group = SES_SESSION_A_GROUP, tooltip = SES_sessionRangeTooltip, inline = "SES_sessionAOverlays")
+bool SES_sessionATrendlineInput  = input.bool(false, "Trendline", group = SES_SESSION_A_GROUP, tooltip = SES_sessionTrendlineTooltip, inline = "SES_sessionAOverlays")
+bool SES_sessionAMeanInput       = input.bool(false, "Mean", group = SES_SESSION_A_GROUP, tooltip = SES_sessionMeanTooltip, inline = "SES_sessionAOverlays")
+bool SES_sessionAVwapInput       = input.bool(false, "VWAP", group = SES_SESSION_A_GROUP, tooltip = SES_sessionVwapTooltip, inline = "SES_sessionAOverlays")
+bool SES_sessionAMaxMinInput     = input.bool(false, "Max/Min", group = SES_SESSION_A_GROUP, tooltip = SES_sessionMaxMinTooltip, inline = "SES_sessionAOverlays")
+
+bool SES_showSessionBInput       = input.bool(true, "Enable", group = SES_SESSION_B_GROUP, tooltip = SES_showSessionTooltip, inline = "SES_sessionB")
+string SES_sessionBNameInput     = input.string("London", "Name", group = SES_SESSION_B_GROUP, tooltip = SES_sessionNameTooltip, inline = "SES_sessionB")
+string SES_sessionBTimeInput     = input.session("0700-1600", "Hours", group = SES_SESSION_B_GROUP, tooltip = SES_sessionTimeTooltip)
+bool SES_sessionBRangeInput      = input.bool(true, "Range", group = SES_SESSION_B_GROUP, tooltip = SES_sessionRangeTooltip, inline = "SES_sessionBOverlays")
+bool SES_sessionBTrendlineInput  = input.bool(false, "Trendline", group = SES_SESSION_B_GROUP, tooltip = SES_sessionTrendlineTooltip, inline = "SES_sessionBOverlays")
+bool SES_sessionBMeanInput       = input.bool(false, "Mean", group = SES_SESSION_B_GROUP, tooltip = SES_sessionMeanTooltip, inline = "SES_sessionBOverlays")
+bool SES_sessionBVwapInput       = input.bool(false, "VWAP", group = SES_SESSION_B_GROUP, tooltip = SES_sessionVwapTooltip, inline = "SES_sessionBOverlays")
+bool SES_sessionBMaxMinInput     = input.bool(false, "Max/Min", group = SES_SESSION_B_GROUP, tooltip = SES_sessionMaxMinTooltip, inline = "SES_sessionBOverlays")
+
+bool SES_showSessionCInput       = input.bool(true, "Enable", group = SES_SESSION_C_GROUP, tooltip = SES_showSessionTooltip, inline = "SES_sessionC")
+string SES_sessionCNameInput     = input.string("Tokyo", "Name", group = SES_SESSION_C_GROUP, tooltip = SES_sessionNameTooltip, inline = "SES_sessionC")
+string SES_sessionCTimeInput     = input.session("0000-0900", "Hours", group = SES_SESSION_C_GROUP, tooltip = SES_sessionTimeTooltip)
+bool SES_sessionCRangeInput      = input.bool(true, "Range", group = SES_SESSION_C_GROUP, tooltip = SES_sessionRangeTooltip, inline = "SES_sessionCOverlays")
+bool SES_sessionCTrendlineInput  = input.bool(false, "Trendline", group = SES_SESSION_C_GROUP, tooltip = SES_sessionTrendlineTooltip, inline = "SES_sessionCOverlays")
+bool SES_sessionCMeanInput       = input.bool(false, "Mean", group = SES_SESSION_C_GROUP, tooltip = SES_sessionMeanTooltip, inline = "SES_sessionCOverlays")
+bool SES_sessionCVwapInput       = input.bool(false, "VWAP", group = SES_SESSION_C_GROUP, tooltip = SES_sessionVwapTooltip, inline = "SES_sessionCOverlays")
+bool SES_sessionCMaxMinInput     = input.bool(false, "Max/Min", group = SES_SESSION_C_GROUP, tooltip = SES_sessionMaxMinTooltip, inline = "SES_sessionCOverlays")
+
+bool SES_showSessionDInput       = input.bool(true, "Enable", group = SES_SESSION_D_GROUP, tooltip = SES_showSessionTooltip, inline = "SES_sessionD")
+string SES_sessionDNameInput     = input.string("Sydney", "Name", group = SES_SESSION_D_GROUP, tooltip = SES_sessionNameTooltip, inline = "SES_sessionD")
+string SES_sessionDTimeInput     = input.session("2100-0600", "Hours", group = SES_SESSION_D_GROUP, tooltip = SES_sessionTimeTooltip)
+bool SES_sessionDRangeInput      = input.bool(true, "Range", group = SES_SESSION_D_GROUP, tooltip = SES_sessionRangeTooltip, inline = "SES_sessionDOverlays")
+bool SES_sessionDTrendlineInput  = input.bool(false, "Trendline", group = SES_SESSION_D_GROUP, tooltip = SES_sessionTrendlineTooltip, inline = "SES_sessionDOverlays")
+bool SES_sessionDMeanInput       = input.bool(false, "Mean", group = SES_SESSION_D_GROUP, tooltip = SES_sessionMeanTooltip, inline = "SES_sessionDOverlays")
+bool SES_sessionDVwapInput       = input.bool(false, "VWAP", group = SES_SESSION_D_GROUP, tooltip = SES_sessionVwapTooltip, inline = "SES_sessionDOverlays")
+bool SES_sessionDMaxMinInput     = input.bool(false, "Max/Min", group = SES_SESSION_D_GROUP, tooltip = SES_sessionMaxMinTooltip, inline = "SES_sessionDOverlays")
+
+int SES_timezoneOffsetInput       = input.int(0, "UTC (+/-)", group = SES_TIMEZONE_GROUP, tooltip = SES_timezoneOffsetTooltip, minval = -12, maxval = 14)
+bool SES_useExchangeTimezoneInput = input.bool(false, "Use Exchange Timezone", group = SES_TIMEZONE_GROUP, tooltip = SES_exchangeTimezoneTooltip)
+
+int SES_rangeTransparencyInput   = input.int(90, "Range Area Transparency", group = SES_RANGES_GROUP, tooltip = SES_rangeTransparencyTooltip, minval = 0, maxval = 100)
+bool SES_showRangeOutlineInput   = input.bool(true, "Range Outline", group = SES_RANGES_GROUP, tooltip = SES_rangeOutlineTooltip)
+bool SES_showRangeLabelInput     = input.bool(true, "Range Label", group = SES_RANGES_GROUP, tooltip = SES_rangeLabelTooltip)
+
+color SES_sessionAColorInput     = input.color(#ff5d00, "New York", group = SES_STYLE_GROUP, tooltip = SES_sessionColorTooltip, inline = "SES_sessionColors")
+color SES_sessionBColorInput     = input.color(#2157f3, "London", group = SES_STYLE_GROUP, tooltip = SES_sessionColorTooltip, inline = "SES_sessionColors")
+color SES_sessionCColorInput     = input.color(#e91e63, "Tokyo", group = SES_STYLE_GROUP, tooltip = SES_sessionColorTooltip, inline = "SES_sessionColors2")
+color SES_sessionDColorInput     = input.color(#ffeb3b, "Sydney", group = SES_STYLE_GROUP, tooltip = SES_sessionColorTooltip, inline = "SES_sessionColors2")
+
+bool SES_dashboardInput          = input.bool(false, "Dashboard", group = SES_DASHBOARD_GROUP, tooltip = SES_dashboardTooltip)
+bool SES_advancedDashboardInput  = input.bool(false, "Advanced", group = SES_DASHBOARD_GROUP, tooltip = SES_advancedDashboardTooltip)
+string SES_dashboardPositionInput = input.string(SES_TOP_RIGHT, "Position", group = SES_DASHBOARD_GROUP, tooltip = SES_dashboardPositionTooltip, options = [SES_TOP_RIGHT, SES_BOTTOM_RIGHT, SES_BOTTOM_LEFT])
+string SES_dashboardSizeInput     = input.string(SES_SMALL, "Size", group = SES_DASHBOARD_GROUP, tooltip = SES_dashboardSizeTooltip, options = [SES_TINY, SES_SMALL, SES_NORMAL, SES_LARGE, SES_HUGE])
+
+bool SES_showSessionDividerInput = input.bool(false, "Show Sessions Divider", group = SES_DIVIDERS_GROUP, tooltip = SES_sessionDividerTooltip)
+bool SES_showDayDividerInput     = input.bool(true, "Show Daily Divider", group = SES_DIVIDERS_GROUP, tooltip = SES_dayDividerTooltip)
+
+//---------------------------------------------------------------------------------------------------------------------}
+// SES Parsed settings
+//---------------------------------------------------------------------------------------------------------------------{
+var SES_parsedDashboardPosition = switch SES_dashboardPositionInput
+    SES_TOP_RIGHT    => position.top_right
+    SES_BOTTOM_RIGHT => position.bottom_right
+    SES_BOTTOM_LEFT  => position.bottom_left
+
+var SES_parsedDashboardSize = switch SES_dashboardSizeInput
+    SES_TINY   => size.tiny
+    SES_SMALL  => size.small
+    SES_NORMAL => size.normal
+    SES_LARGE  => size.large
+    SES_HUGE   => size.huge
+
+string SES_sessionTimezone = SES_useExchangeTimezoneInput ? syminfo.timezone : str.format("UTC{0}{1}", SES_timezoneOffsetInput >= 0 ? "+" : "-", math.abs(SES_timezoneOffsetInput))
+int SES_barNumber = bar_index
+
+//---------------------------------------------------------------------------------------------------------------------}
+// SES Functions
+//---------------------------------------------------------------------------------------------------------------------{
+SES_cell(table tableId, int column, int row, string data, color textColor = #DBDBDB, string alignment = text.align_right, color background = na, float height = 0.0) =>
+    tableId.cell(column, row, data, text_color = textColor, text_size = SES_parsedDashboardSize, text_halign = alignment, bgcolor = background, height = height)
+
+SES_divider(table tableId, int row, int lastColumn) =>
+    string rowDivider = "━━━━━━━━━━━━━━"
+    tableId.merge_cells(0, row, lastColumn, row)
+    SES_cell(tableId, 0, row, rowDivider, textColor = SES_BORDERS, alignment = text.align_center, height = 0.5)
+
+SES_getSessionAverage(bool sessionActive) =>
+    var int length = 0
+    var float cumulativeClose = na
+    var float average = na
+    bool sessionStarted = sessionActive and not sessionActive[1]
+
+    if sessionStarted
+        length := 1
+        cumulativeClose := close
+        average := close
+    else if sessionActive
+        length += 1
+        cumulativeClose += close
+        average := cumulativeClose / length
+    else
+        average := na
+
+    average
+
+SES_getSessionLinearRegression(bool sessionActive) =>
+    var int length = 0
+    var float cumulativeWeightedClose = na
+    var float cumulativeClose = na
+    var float cumulativeSquaredClose = na
+    var float firstValue = na
+    var float lastValue = na
+    var float deviation = na
+    var float correlation = na
+    bool sessionStarted = sessionActive and not sessionActive[1]
+
+    if sessionStarted
+        length := 1
+        cumulativeWeightedClose := close
+        cumulativeClose := close
+        cumulativeSquaredClose := close * close
+        firstValue := close
+        lastValue := close
+        deviation := 0.0
+        correlation := na
+    else if sessionActive
+        length += 1
+        cumulativeClose += close
+        cumulativeSquaredClose += close * close
+        cumulativeWeightedClose += close * length
+
+        float average = cumulativeClose / length
+        float weightedAverage = cumulativeWeightedClose / (length * (length + 1) / 2.0)
+        float covariance = (weightedAverage - average) * (length + 1) / 2.0
+        float variance = math.max(cumulativeSquaredClose / length - average * average, 0.0)
+        float correlationDenominator = math.sqrt(variance) * (math.sqrt(length * length - 1.0) / (2.0 * math.sqrt(3.0)))
+
+        deviation := math.sqrt(variance)
+        correlation := correlationDenominator != 0.0 ? covariance / correlationDenominator : na
+        firstValue := 4.0 * average - 3.0 * weightedAverage
+        lastValue := 3.0 * weightedAverage - 2.0 * average
+
+    [firstValue, lastValue, deviation, correlation]
+
+SES_getSessionVwap(bool sessionActive) =>
+    var float numerator = na
+    var float denominator = na
+    bool sessionStarted = sessionActive and not sessionActive[1]
+
+    if sessionStarted
+        numerator := close * volume
+        denominator := volume
+    else if sessionActive
+        numerator += close * volume
+        denominator += volume
+    else
+        numerator := na
+
+    [numerator, denominator]
+
+SES_setSessionLine(bool sessionActive, float firstValue, float lastValue, color sessionColor) =>
+    var line lineId = na
+    bool sessionStarted = sessionActive and not sessionActive[1]
+
+    if sessionStarted
+        lineId := line.new(SES_barNumber, firstValue, SES_barNumber, lastValue, color = sessionColor)
+    else if sessionActive and not na(lineId)
+        lineId.set_y1(firstValue)
+        lineId.set_xy2(SES_barNumber, lastValue)
+
+    lineId
+
+SES_getSessionRange(bool sessionActive, string sessionName, color sessionColor, bool drawRange) =>
+    var int sessionStartTime = 0
+    var float sessionHigh = na
+    var float sessionLow = na
+    var box rangeBoxId = na
+    var label rangeLabelId = na
+    bool sessionStarted = sessionActive and not sessionActive[1]
+
+    if sessionStarted
+        sessionStartTime := time
+        sessionHigh := high
+        sessionLow := low
+
+        if drawRange
+            rangeBoxId := box.new(SES_barNumber, sessionHigh, SES_barNumber, sessionLow, bgcolor = color.new(sessionColor, SES_rangeTransparencyInput), border_color = SES_showRangeOutlineInput ? sessionColor : na, border_style = line.style_dotted)
+
+            if SES_showRangeLabelInput
+                rangeLabelId := label.new(sessionStartTime, sessionHigh, sessionName, xloc = xloc.bar_time, textcolor = sessionColor, style = label.style_label_down, color = #00000000, size = size.tiny)
+    else if sessionActive
+        sessionHigh := math.max(high, sessionHigh)
+        sessionLow := math.min(low, sessionLow)
+
+        if drawRange and not na(rangeBoxId)
+            rangeBoxId.set_top(sessionHigh)
+            rangeBoxId.set_rightbottom(SES_barNumber, sessionLow)
+
+            if SES_showRangeLabelInput and not na(rangeLabelId)
+                rangeLabelId.set_xy(int(math.avg(sessionStartTime, time)), sessionHigh)
+
+    [sessionActive ? na : sessionHigh, sessionActive ? na : sessionLow]
+
+//---------------------------------------------------------------------------------------------------------------------}
+// SES Sessions
+//---------------------------------------------------------------------------------------------------------------------{
+bool SES_sessionAActive = not na(time(timeframe.period, SES_sessionATimeInput, SES_sessionTimezone))
+bool SES_sessionBActive = not na(time(timeframe.period, SES_sessionBTimeInput, SES_sessionTimezone))
+bool SES_sessionCActive = not na(time(timeframe.period, SES_sessionCTimeInput, SES_sessionTimezone))
+bool SES_sessionDActive = not na(time(timeframe.period, SES_sessionDTimeInput, SES_sessionTimezone))
+
+//---------------------------------------------------------------------------------------------------------------------}
+// SES Dashboard
+//---------------------------------------------------------------------------------------------------------------------{
+int SES_dashboardColumnCount = SES_advancedDashboardInput ? 5 : 2
+int SES_dashboardLastColumn = SES_dashboardColumnCount - 1
+var table SES_dashboardTable = table.new(SES_parsedDashboardPosition, SES_dashboardColumnCount, 7, bgcolor = SES_BACKGROUND, border_width = 0, frame_color = SES_BORDERS, frame_width = 1, force_overlay = true)
+
+if barstate.isfirst and SES_dashboardInput
+    SES_dashboardTable.merge_cells(0, 0, SES_dashboardLastColumn, 0)
+    SES_cell(SES_dashboardTable, 0, 0, "Sessions [LuxAlgo]", textColor = SES_DATA, alignment = text.align_center)
+    SES_divider(SES_dashboardTable, 1, SES_dashboardLastColumn)
+    SES_cell(SES_dashboardTable, 0, 2, "Session", textColor = SES_HEADERS, alignment = text.align_left)
+    SES_cell(SES_dashboardTable, 1, 2, "Status", textColor = SES_HEADERS)
+
+    if SES_advancedDashboardInput
+        SES_cell(SES_dashboardTable, 2, 2, "Trend", textColor = SES_HEADERS)
+        SES_cell(SES_dashboardTable, 3, 2, "Volume", textColor = SES_HEADERS)
+        SES_cell(SES_dashboardTable, 4, 2, "σ", textColor = SES_HEADERS)
+
+    SES_cell(SES_dashboardTable, 0, 3, SES_sessionANameInput, textColor = SES_sessionAColorInput, alignment = text.align_left)
+    SES_cell(SES_dashboardTable, 0, 4, SES_sessionBNameInput, textColor = SES_sessionBColorInput, alignment = text.align_left)
+    SES_cell(SES_dashboardTable, 0, 5, SES_sessionCNameInput, textColor = SES_sessionCColorInput, alignment = text.align_left)
+    SES_cell(SES_dashboardTable, 0, 6, SES_sessionDNameInput, textColor = SES_sessionDColorInput, alignment = text.align_left)
+
+if barstate.islast and SES_dashboardInput
+    string SES_sessionAStatus = SES_showSessionAInput ? (SES_sessionAActive ? "Active" : "Inactive") : "Disabled"
+    string SES_sessionBStatus = SES_showSessionBInput ? (SES_sessionBActive ? "Active" : "Inactive") : "Disabled"
+    string SES_sessionCStatus = SES_showSessionCInput ? (SES_sessionCActive ? "Active" : "Inactive") : "Disabled"
+    string SES_sessionDStatus = SES_showSessionDInput ? (SES_sessionDActive ? "Active" : "Inactive") : "Disabled"
+
+    color SES_sessionAStatusColor = SES_showSessionAInput ? (SES_sessionAActive ? SES_BULL_COLOR : SES_BEAR_COLOR) : SES_HEADERS
+    color SES_sessionBStatusColor = SES_showSessionBInput ? (SES_sessionBActive ? SES_BULL_COLOR : SES_BEAR_COLOR) : SES_HEADERS
+    color SES_sessionCStatusColor = SES_showSessionCInput ? (SES_sessionCActive ? SES_BULL_COLOR : SES_BEAR_COLOR) : SES_HEADERS
+    color SES_sessionDStatusColor = SES_showSessionDInput ? (SES_sessionDActive ? SES_BULL_COLOR : SES_BEAR_COLOR) : SES_HEADERS
+
+    SES_cell(SES_dashboardTable, 1, 3, SES_sessionAStatus, textColor = SES_DATA, background = SES_sessionAStatusColor)
+    SES_cell(SES_dashboardTable, 1, 4, SES_sessionBStatus, textColor = SES_DATA, background = SES_sessionBStatusColor)
+    SES_cell(SES_dashboardTable, 1, 5, SES_sessionCStatus, textColor = SES_DATA, background = SES_sessionCStatusColor)
+    SES_cell(SES_dashboardTable, 1, 6, SES_sessionDStatus, textColor = SES_DATA, background = SES_sessionDStatusColor)
+
+//---------------------------------------------------------------------------------------------------------------------}
+// SES Session ranges
+//---------------------------------------------------------------------------------------------------------------------{
+var float SES_sessionAMaximum = na
+var float SES_sessionAMinimum = na
+var float SES_sessionBMaximum = na
+var float SES_sessionBMinimum = na
+var float SES_sessionCMaximum = na
+var float SES_sessionCMinimum = na
+var float SES_sessionDMaximum = na
+var float SES_sessionDMinimum = na
+
+if SES_showSessionAInput and (SES_sessionARangeInput or SES_sessionAMaxMinInput)
+    [sessionMaximum, sessionMinimum] = SES_getSessionRange(SES_sessionAActive, SES_sessionANameInput, SES_sessionAColorInput, SES_sessionARangeInput)
+    SES_sessionAMaximum := sessionMaximum
+    SES_sessionAMinimum := sessionMinimum
+
+if SES_showSessionBInput and (SES_sessionBRangeInput or SES_sessionBMaxMinInput)
+    [sessionMaximum, sessionMinimum] = SES_getSessionRange(SES_sessionBActive, SES_sessionBNameInput, SES_sessionBColorInput, SES_sessionBRangeInput)
+    SES_sessionBMaximum := sessionMaximum
+    SES_sessionBMinimum := sessionMinimum
+
+if SES_showSessionCInput and (SES_sessionCRangeInput or SES_sessionCMaxMinInput)
+    [sessionMaximum, sessionMinimum] = SES_getSessionRange(SES_sessionCActive, SES_sessionCNameInput, SES_sessionCColorInput, SES_sessionCRangeInput)
+    SES_sessionCMaximum := sessionMaximum
+    SES_sessionCMinimum := sessionMinimum
+
+if SES_showSessionDInput and (SES_sessionDRangeInput or SES_sessionDMaxMinInput)
+    [sessionMaximum, sessionMinimum] = SES_getSessionRange(SES_sessionDActive, SES_sessionDNameInput, SES_sessionDColorInput, SES_sessionDRangeInput)
+    SES_sessionDMaximum := sessionMaximum
+    SES_sessionDMinimum := sessionMinimum
+
+//---------------------------------------------------------------------------------------------------------------------}
+// SES Trendlines and dashboard statistics
+//---------------------------------------------------------------------------------------------------------------------{
+bool SES_calculateAdvancedDashboard = SES_dashboardInput and SES_advancedDashboardInput
+
+if SES_showSessionAInput and (SES_sessionATrendlineInput or SES_calculateAdvancedDashboard)
+    [firstValue, lastValue, deviation, correlation] = SES_getSessionLinearRegression(SES_sessionAActive)
+
+    if SES_calculateAdvancedDashboard
+        color trendColor = na(correlation) ? na : correlation >= 0.0 ? SES_BULL_COLOR : SES_BEAR_COLOR
+        SES_cell(SES_dashboardTable, 2, 3, str.tostring(correlation, "#.##"), textColor = SES_DATA, background = trendColor)
+        SES_cell(SES_dashboardTable, 4, 3, str.tostring(deviation, "#.####"), textColor = SES_DATA)
+
+    if SES_sessionATrendlineInput
+        SES_setSessionLine(SES_sessionAActive, firstValue, lastValue, SES_sessionAColorInput)
+
+if SES_showSessionBInput and (SES_sessionBTrendlineInput or SES_calculateAdvancedDashboard)
+    [firstValue, lastValue, deviation, correlation] = SES_getSessionLinearRegression(SES_sessionBActive)
+
+    if SES_calculateAdvancedDashboard
+        color trendColor = na(correlation) ? na : correlation >= 0.0 ? SES_BULL_COLOR : SES_BEAR_COLOR
+        SES_cell(SES_dashboardTable, 2, 4, str.tostring(correlation, "#.##"), textColor = SES_DATA, background = trendColor)
+        SES_cell(SES_dashboardTable, 4, 4, str.tostring(deviation, "#.####"), textColor = SES_DATA)
+
+    if SES_sessionBTrendlineInput
+        SES_setSessionLine(SES_sessionBActive, firstValue, lastValue, SES_sessionBColorInput)
+
+if SES_showSessionCInput and (SES_sessionCTrendlineInput or SES_calculateAdvancedDashboard)
+    [firstValue, lastValue, deviation, correlation] = SES_getSessionLinearRegression(SES_sessionCActive)
+
+    if SES_calculateAdvancedDashboard
+        color trendColor = na(correlation) ? na : correlation >= 0.0 ? SES_BULL_COLOR : SES_BEAR_COLOR
+        SES_cell(SES_dashboardTable, 2, 5, str.tostring(correlation, "#.##"), textColor = SES_DATA, background = trendColor)
+        SES_cell(SES_dashboardTable, 4, 5, str.tostring(deviation, "#.####"), textColor = SES_DATA)
+
+    if SES_sessionCTrendlineInput
+        SES_setSessionLine(SES_sessionCActive, firstValue, lastValue, SES_sessionCColorInput)
+
+if SES_showSessionDInput and (SES_sessionDTrendlineInput or SES_calculateAdvancedDashboard)
+    [firstValue, lastValue, deviation, correlation] = SES_getSessionLinearRegression(SES_sessionDActive)
+
+    if SES_calculateAdvancedDashboard
+        color trendColor = na(correlation) ? na : correlation >= 0.0 ? SES_BULL_COLOR : SES_BEAR_COLOR
+        SES_cell(SES_dashboardTable, 2, 6, str.tostring(correlation, "#.##"), textColor = SES_DATA, background = trendColor)
+        SES_cell(SES_dashboardTable, 4, 6, str.tostring(deviation, "#.####"), textColor = SES_DATA)
+
+    if SES_sessionDTrendlineInput
+        SES_setSessionLine(SES_sessionDActive, firstValue, lastValue, SES_sessionDColorInput)
+
+//---------------------------------------------------------------------------------------------------------------------}
+// SES Session means
+//---------------------------------------------------------------------------------------------------------------------{
+if SES_showSessionAInput and SES_sessionAMeanInput
+    float sessionAverage = SES_getSessionAverage(SES_sessionAActive)
+    SES_setSessionLine(SES_sessionAActive, sessionAverage, sessionAverage, SES_sessionAColorInput)
+
+if SES_showSessionBInput and SES_sessionBMeanInput
+    float sessionAverage = SES_getSessionAverage(SES_sessionBActive)
+    SES_setSessionLine(SES_sessionBActive, sessionAverage, sessionAverage, SES_sessionBColorInput)
+
+if SES_showSessionCInput and SES_sessionCMeanInput
+    float sessionAverage = SES_getSessionAverage(SES_sessionCActive)
+    SES_setSessionLine(SES_sessionCActive, sessionAverage, sessionAverage, SES_sessionCColorInput)
+
+if SES_showSessionDInput and SES_sessionDMeanInput
+    float sessionAverage = SES_getSessionAverage(SES_sessionDActive)
+    SES_setSessionLine(SES_sessionDActive, sessionAverage, sessionAverage, SES_sessionDColorInput)
+
+//---------------------------------------------------------------------------------------------------------------------}
+// SES Session VWAPs
+//---------------------------------------------------------------------------------------------------------------------{
+var float SES_sessionAVwap = na
+var float SES_sessionBVwap = na
+var float SES_sessionCVwap = na
+var float SES_sessionDVwap = na
+
+if SES_showSessionAInput and (SES_sessionAVwapInput or SES_calculateAdvancedDashboard)
+    [numerator, denominator] = SES_getSessionVwap(SES_sessionAActive)
+
+    if SES_sessionAVwapInput
+        SES_sessionAVwap := denominator != 0.0 ? numerator / denominator : na
+
+    if SES_calculateAdvancedDashboard
+        SES_cell(SES_dashboardTable, 3, 3, str.tostring(denominator, format.volume), textColor = SES_DATA)
+
+if SES_showSessionBInput and (SES_sessionBVwapInput or SES_calculateAdvancedDashboard)
+    [numerator, denominator] = SES_getSessionVwap(SES_sessionBActive)
+
+    if SES_sessionBVwapInput
+        SES_sessionBVwap := denominator != 0.0 ? numerator / denominator : na
+
+    if SES_calculateAdvancedDashboard
+        SES_cell(SES_dashboardTable, 3, 4, str.tostring(denominator, format.volume), textColor = SES_DATA)
+
+if SES_showSessionCInput and (SES_sessionCVwapInput or SES_calculateAdvancedDashboard)
+    [numerator, denominator] = SES_getSessionVwap(SES_sessionCActive)
+
+    if SES_sessionCVwapInput
+        SES_sessionCVwap := denominator != 0.0 ? numerator / denominator : na
+
+    if SES_calculateAdvancedDashboard
+        SES_cell(SES_dashboardTable, 3, 5, str.tostring(denominator, format.volume), textColor = SES_DATA)
+
+if SES_showSessionDInput and (SES_sessionDVwapInput or SES_calculateAdvancedDashboard)
+    [numerator, denominator] = SES_getSessionVwap(SES_sessionDActive)
+
+    if SES_sessionDVwapInput
+        SES_sessionDVwap := denominator != 0.0 ? numerator / denominator : na
+
+    if SES_calculateAdvancedDashboard
+        SES_cell(SES_dashboardTable, 3, 6, str.tostring(denominator, format.volume), textColor = SES_DATA)
+
+//---------------------------------------------------------------------------------------------------------------------}
+// SES Session plots
+//---------------------------------------------------------------------------------------------------------------------{
+plot(SES_showSessionAInput and SES_sessionAMaxMinInput ? SES_sessionAMaximum : na, "SES: Session A Maximum", SES_sessionAColorInput, 1, plot.style_linebr)
+plot(SES_showSessionAInput and SES_sessionAMaxMinInput ? SES_sessionAMinimum : na, "SES: Session A Minimum", SES_sessionAColorInput, 1, plot.style_linebr)
+plot(SES_showSessionBInput and SES_sessionBMaxMinInput ? SES_sessionBMaximum : na, "SES: Session B Maximum", SES_sessionBColorInput, 1, plot.style_linebr)
+plot(SES_showSessionBInput and SES_sessionBMaxMinInput ? SES_sessionBMinimum : na, "SES: Session B Minimum", SES_sessionBColorInput, 1, plot.style_linebr)
+plot(SES_showSessionCInput and SES_sessionCMaxMinInput ? SES_sessionCMaximum : na, "SES: Session C Maximum", SES_sessionCColorInput, 1, plot.style_linebr)
+plot(SES_showSessionCInput and SES_sessionCMaxMinInput ? SES_sessionCMinimum : na, "SES: Session C Minimum", SES_sessionCColorInput, 1, plot.style_linebr)
+plot(SES_showSessionDInput and SES_sessionDMaxMinInput ? SES_sessionDMaximum : na, "SES: Session D Maximum", SES_sessionDColorInput, 1, plot.style_linebr)
+plot(SES_showSessionDInput and SES_sessionDMaxMinInput ? SES_sessionDMinimum : na, "SES: Session D Minimum", SES_sessionDColorInput, 1, plot.style_linebr)
+
+plot(SES_sessionAVwapInput ? SES_sessionAVwap : na, "SES: Session A VWAP", SES_sessionAColorInput, 1, plot.style_linebr)
+plot(SES_sessionBVwapInput ? SES_sessionBVwap : na, "SES: Session B VWAP", SES_sessionBColorInput, 1, plot.style_linebr)
+plot(SES_sessionCVwapInput ? SES_sessionCVwap : na, "SES: Session C VWAP", SES_sessionCColorInput, 1, plot.style_linebr)
+plot(SES_sessionDVwapInput ? SES_sessionDVwap : na, "SES: Session D VWAP", SES_sessionDColorInput, 1, plot.style_linebr)
+
+//---------------------------------------------------------------------------------------------------------------------}
+// SES Session dividers
+//---------------------------------------------------------------------------------------------------------------------{
+plotshape(SES_sessionAActive and SES_showSessionDividerInput and SES_showSessionAInput, title = "SES: Session A Active", style = shape.square, location = location.bottom, color = na, text = ".", textcolor = SES_sessionAColorInput, size = size.tiny, display = display.all - display.status_line, editable = false)
+plotshape(SES_sessionAActive != SES_sessionAActive[1] and SES_showSessionDividerInput and SES_showSessionAInput, title = "SES: Session A Boundary", style = shape.labelup, location = location.bottom, color = na, text = "❚", textcolor = SES_sessionAColorInput, size = size.tiny, display = display.all - display.status_line, editable = false)
+
+plotshape(SES_sessionBActive and SES_showSessionDividerInput and SES_showSessionBInput, title = "SES: Session B Active", style = shape.labelup, location = location.bottom, color = na, text = ".", textcolor = SES_sessionBColorInput, size = size.tiny, display = display.all - display.status_line, editable = false)
+plotshape(SES_sessionBActive != SES_sessionBActive[1] and SES_showSessionDividerInput and SES_showSessionBInput, title = "SES: Session B Boundary", style = shape.labelup, location = location.bottom, color = na, text = "❚", textcolor = SES_sessionBColorInput, size = size.tiny, display = display.all - display.status_line, editable = false)
+
+plotshape(SES_sessionCActive and SES_showSessionDividerInput and SES_showSessionCInput, title = "SES: Session C Active", style = shape.square, location = location.bottom, color = na, text = ".", textcolor = SES_sessionCColorInput, size = size.tiny, display = display.all - display.status_line, editable = false)
+plotshape(SES_sessionCActive != SES_sessionCActive[1] and SES_showSessionDividerInput and SES_showSessionCInput, title = "SES: Session C Boundary", style = shape.labelup, location = location.bottom, color = na, text = "❚", textcolor = SES_sessionCColorInput, size = size.tiny, display = display.all - display.status_line, editable = false)
+
+plotshape(SES_sessionDActive and SES_showSessionDividerInput and SES_showSessionDInput, title = "SES: Session D Active", style = shape.labelup, location = location.bottom, color = na, text = ".", textcolor = SES_sessionDColorInput, size = size.tiny, display = display.all - display.status_line, editable = false)
+plotshape(SES_sessionDActive != SES_sessionDActive[1] and SES_showSessionDividerInput and SES_showSessionDInput, title = "SES: Session D Boundary", style = shape.labelup, location = location.bottom, color = na, text = "❚", textcolor = SES_sessionDColorInput, size = size.tiny, display = display.all - display.status_line, editable = false)
+
+//---------------------------------------------------------------------------------------------------------------------}
+// SES Daily dividers
+//---------------------------------------------------------------------------------------------------------------------{
+int SES_currentDay = dayofweek
+bool SES_newDay = SES_currentDay != SES_currentDay[1]
+
+if SES_newDay and SES_showDayDividerInput
+    line.new(SES_barNumber, close + syminfo.mintick, SES_barNumber, close - syminfo.mintick, color = color.gray, extend = extend.both, style = line.style_dashed)
+    string SES_dayText = SES_currentDay == dayofweek.sunday ? "Sunday" : SES_currentDay == dayofweek.monday ? "Monday" : SES_currentDay == dayofweek.tuesday ? "Tuesday" : SES_currentDay == dayofweek.wednesday ? "Wednesday" : SES_currentDay == dayofweek.thursday ? "Thursday" : SES_currentDay == dayofweek.friday ? "Friday" : "Saturday"
+    label.new(SES_barNumber, high, SES_dayText, xloc = xloc.bar_index, yloc = yloc.abovebar, color = color(na), textcolor = color.gray, style = label.style_label_down, size = size.tiny)
+
+//---------------------------------------------------------------------------------------------------------------------}
